@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en" data-theme="after-hours">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Daylight</title>
+<link rel="stylesheet" href="style.css">
+<script src="display.js" defer></script>
+</head>
+<body class="display">
+<main class="clock-face">
+  <header class="display-header"><span class="wordmark"><span class="sun"></span>Daylight</span><span id="city"></span></header>
+  <section class="clock-center" aria-label="Local time">
+    <p id="date" class="clock-date">Connecting…</p>
+    <div class="clock-line"><time id="clock">--:--</time><span id="period"></span></div>
+    <p id="zone" class="clock-zone"></p>
+  </section>
+  <footer class="display-footer"><span id="connection" role="status">Connecting to server</span><span>Local time</span></footer>
+</main>
+</body>
+</html>

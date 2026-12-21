@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en" data-theme="after-hours">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Daylight settings</title>
+<link rel="stylesheet" href="style.css">
+<script src="settings.js" defer></script>
+</head>
+<body class="settings">
+<main class="settings-panel">
+  <header><span class="wordmark"><span class="sun"></span>Daylight</span><h1>Display settings</h1><p>Choose the local time and atmosphere for your screen.</p></header>
+  <form id="preferences">
+    <label for="city">City or display name</label><input id="city" maxlength="80" required autocomplete="off" placeholder="New York">
+    <label for="timezone">Timezone (IANA)</label><input id="timezone" required maxlength="80" spellcheck="false" autocomplete="off" list="zones" placeholder="America/New_York">
+    <datalist id="zones"><option value="America/New_York"><option value="America/Chicago"><option value="America/Los_Angeles"><option value="Asia/Jerusalem"><option value="Europe/London"><option value="UTC"></datalist>
+    <small>City is a label only; the timezone controls the clock.</small>
+    <label for="theme">Atmosphere</label><select id="theme"><option value="after-hours">After Hours · warm dark</option><option value="morning-paper">Morning Paper · crisp light</option></select>
+    <label for="hour_format">Clock format</label><select id="hour_format"><option value="12">12-hour</option><option value="24">24-hour</option></select>
+    <button id="save" disabled type="submit">Save settings</button>
+    <p id="status" role="status" aria-live="polite">Loading settings…</p>
+  </form>
+  <footer>Saved locally on your Home Assistant device. Displays refresh within 15 seconds while connected.</footer>
+</main>
+</body>
+</html>
