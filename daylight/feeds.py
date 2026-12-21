@@ -16,11 +16,11 @@ from zoneinfo import ZoneInfo
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from urllib.request import Request, urlopen, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError, URLError
 from xml.etree import ElementTree as ET
 from catalog import team_key
-from extensions import shabbat_friday, shabbat, stock, flight_active, flight_key, track, window
+from extensions import shabbat_friday, shabbat, stock, flight_active, flight_key, track, window, status_key, flight_day, live_flight, free_flight, FLIGHT_INTERVAL
 
 LOG = logging.getLogger("daylight.feeds")
 LEAGUES = {"NBA":"basketball/nba","NFL":"football/nfl","MLB":"baseball/mlb","NHL":"hockey/nhl"}
@@ -36,11 +36,16 @@ NEWS_LIMIT = 25
 NEWS_MAX_AGE = 48 * 3600
 MAX_BYTES = 8 * 1024 * 1024
 
-def request(url, params=None, is_json=True):
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs): return None
+
+def request(url, params=None, is_json=True, extra_headers=None):
     if params: url += "?" + urlencode(params)
-    req = Request(url, headers={"User-Agent":"Daylight/0.2.1 (personal home dashboard)",
-                               "Accept":"application/json" if is_json else "application/rss+xml, application/xml, text/xml", "Accept-Encoding":"gzip"})
-    with urlopen(req, timeout=15) as response:
+    req = Request(url, headers={"User-Agent":"Daylight/0.2.2 (personal home dashboard)",
+                               "Accept":"application/json" if is_json else "application/rss+xml, application/xml, text/xml", "Accept-Encoding":"gzip", **(extra_headers or {})})
+    # A credential must never follow an HTTP redirect to a different host.
+    open_request=build_opener(NoRedirect()).open if extra_headers else urlopen
+    with open_request(req, timeout=15) as response:
         if not response.geturl().startswith("https://"):
             raise ValueError("Insecure provider redirect")
         data = response.read(MAX_BYTES+1)
@@ -212,6 +217,7 @@ def sports(league, now=None, live_only=False, cache=None):
 
 def explain_error(exc):
     # No raw URLs, query strings, provider body, IPs, or coordinates in diagnostics.
+    if isinstance(exc,RuntimeError) and str(exc)=="Flight request budget exhausted": return "Monthly flight request cap reached"
     if isinstance(exc,HTTPError): return f"Provider returned HTTP {exc.code}"
     reason=exc.reason if isinstance(exc,URLError) else exc
     if isinstance(reason,socket.gaierror): return "DNS lookup failed"
@@ -280,6 +286,7 @@ class FeedCache:
             db.execute("INSERT INTO feed_cache VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET updated=excluded.updated,value=excluded.value",
                        (key,time.time(),json.dumps(value)))
             db.execute("DELETE FROM feed_cache WHERE updated < ?",(time.time()-30*86400,))
+            db.execute("DELETE FROM feed_cache WHERE key LIKE 'flight-status:%' AND updated < ?",(time.time()-7*86400,))
         with self.lock: self.errors.pop(key,None)
     @staticmethod
     def weather_key(p):
@@ -293,10 +300,36 @@ class FeedCache:
         args=(l,p["candle_minutes"],p["havdalah_rule"],friday)
         key="shabbat:"+json.dumps([l,p["candle_minutes"],p["havdalah_rule"],str(friday)],sort_keys=True)
         return key,21600,shabbat,args
+    def flight_request(self,number,day,key):
+        # Count attempts, including errors, in a persistent rolling 31-day quota.
+        # 180 Tier-2 requests = 360 units, below the 400-unit free cap.
+        with closing(self.store.connect()) as db,db:
+            db.execute("CREATE TABLE IF NOT EXISTS flight_quota (at REAL NOT NULL)")
+            db.execute("DELETE FROM flight_quota WHERE at < ?",(time.time()-31*86400,))
+            if db.execute("SELECT count(*) FROM flight_quota").fetchone()[0]>=180:
+                raise RuntimeError("Flight request budget exhausted")
+            db.execute("INSERT INTO flight_quota VALUES (?)",(time.time(),))
+        return live_flight(number,day,key)
+    def new_flight_jobs(self,p,now):
+        key=p.get("flight_api_key",""); seen=set()
+        for f in p.get("flights",[]):
+            cache_key=status_key(f,bool(key))
+            if cache_key in seen: continue
+            seen.add(cache_key)
+            entry=self.get(cache_key,FLIGHT_INTERVAL); d=entry["data"] or {}
+            days=flight_day(f,p["timezone"],now,d)
+            if days>2 or (not key and days>0) or d.get("status")=="Arrived": continue
+            if (days>0 and d.get("status")=="Canceled") or (days<0 and not key): continue
+            # Prefetch schedule up to seven days before departure, then poll on flight day.
+            if days < -7: continue
+            interval=86400 if days<0 else FLIGHT_INTERVAL
+            if entry["updated"] and now-entry["updated"]<interval: continue
+            yield cache_key,interval,self.flight_request if key else free_flight, (f["number"],f["date"],key) if key else (f["number"],)
     def jobs(self,p):
         key=self.weather_key(p)
         if key: yield key,600,weather,(p["location"],p["units"])
         for region in p["news_regions"]: yield "news:"+region,INTERVALS["news"],news,(region,)
+        yield from self.new_flight_jobs(p,time.time())
         # League-wide scoreboards, never a request containing favorite team IDs.
         leagues=sorted({key.split(":")[0] for key in p["teams"]})
         for league in leagues:
@@ -342,7 +375,7 @@ class FeedCache:
                         active.add(key)
                         if key in self.pending and not self.pending[key].done(): continue
                         with self.lock: failed=key in self.errors
-                        retry_delay=300 if failed and "HTTP 429" in failed else min(interval,60)
+                        retry_delay=interval if key.startswith("flight-status:") else 300 if failed and "HTTP 429" in failed else min(interval,60)
                         if failed and self.next_due.get(key,0)>time.monotonic()+retry_delay:
                             self.next_due[key]=time.monotonic()+retry_delay
                         if time.monotonic()<self.next_due.get(key,0): continue
@@ -357,7 +390,11 @@ class FeedCache:
         results=[]
         if not self.weather_key(p): results.append({"name":"Weather","status":"configure","error":None,"updated":None})
         if not p["teams"]: results.append({"name":"Sports","status":"configure","error":None,"updated":None})
+        for f in p.get("flights",[]):
+            k=status_key(f,bool(p.get("flight_api_key"))); entry=self.get(k,FLIGHT_INTERVAL)
+            results.append({"name":"Flight "+f["number"]+" · "+f["date"],**{x:entry.get(x) for x in ("status","error","updated")},"syncing":bool(self.pending.get(k) and not self.pending[k].done())})
         for key,interval,_,_ in self.jobs(p):
+            if key.startswith("flight-status:"): continue
             prefix=key.split(":")[0]
             label={"weather":"Weather","shabbat":"Shabbat · Hebcal","stock":"Market · "+key.split(":")[-1],"flight":"Flight · ADS-B","news":"News · "+key.split(":")[-1],"sports":"Schedule · "+key.split(":")[-1],"sports-live":"Live scores · "+key.split(":")[-1]}[prefix]
             entry=self.get(key,interval)
@@ -417,11 +454,18 @@ class FeedCache:
         zmanim=self.get(job[0],job[1]) if job else None
         stocks=[{"symbol":sym,**self.get("stock:"+sym,900)} for sym in p.get("stocks",[])]
         f=p.get("flight"); flight=None
-        if flight_active(f,now):
+        if flight_active(f,now) and datetime.fromtimestamp(now,ZoneInfo(f["departure_zone"])).date().isoformat()>=f["departure"][:10]:
             dep,arr=window(f)
             entry=self.get(flight_key(f),300) if f["tracking"] else None
             if not entry or (entry["data"] or {}).get("status")!="ground_near_destination":
                 flight={k:f[k] for k in ("number","origin","destination","departure","arrival","departure_zone","arrival_zone")}
                 flight.update({"scheduled_departure":dep,"scheduled_arrival":arr,"tracking":entry})
-        return {"shabbat":zmanim,"stocks":stocks,"flight":flight,"weather":w,"news":{"items":headlines,"sections":sections},
+        flights=[]
+        for f in p.get("flights",[]):
+            entry=self.get(status_key(f,bool(p.get("flight_api_key"))),FLIGHT_INTERVAL)
+            d=entry["data"] or {}
+            days=flight_day(f,p["timezone"],now,d)
+            if days<0 or days>2 or (not p.get("flight_api_key") and days>0) or d.get("status")=="Arrived" or (days>0 and d.get("status")=="Canceled"): continue
+            flights.append({**f,"entry":entry})
+        return {"flights":flights,"shabbat":zmanim,"stocks":stocks,"flight":flight,"weather":w,"news":{"items":headlines,"sections":sections},
                 "sports":{"live":live,"upcoming":upcoming,"recent":recent,"leagues":leagues}}

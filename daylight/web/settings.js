@@ -63,7 +63,50 @@ get("theme").addEventListener("change",()=>{document.documentElement.dataset.the
 const popular=["SPY","QQQ","AAPL","MSFT","NVDA","AMZN","GOOGL","TSLA","META"];
 const flightFields=["number","origin","destination","departure","arrival","departure_zone","arrival_zone","callsign"];
 const flightInput=k=>get("flight-"+k.replaceAll("_","-"));
-let destinationLat=null,destinationLon=null;
+let destinationLat=null,destinationLon=null,flights=[],editingFlight=-1,flightStep=0;
+function renderFlights(){
+  const list=get("saved-flights");list.replaceChildren();
+  for(const [i,f] of flights.entries()){
+    const row=node("div",undefined,"provider-row");
+    row.append(node("strong",f.passenger+" · "+f.number),node("small",f.date));
+    const edit=node("button","Edit","secondary"),remove=node("button","Remove","secondary");
+    edit.type=remove.type="button";
+    edit.addEventListener("click",()=>{get("new-flight-number").value=f.number;openFlight(i);});
+    remove.addEventListener("click",()=>{flights.splice(i,1);renderFlights();status.textContent="Flight removed. Save settings to apply.";});
+    row.append(edit,remove);list.append(row);
+  }
+}
+function openFlight(i=-1){
+  const number=get("new-flight-number").value.toUpperCase().replace(/\s/g,"");
+  if(!/^[A-Z0-9]{2,3}[0-9]{1,5}[A-Z]?$/.test(number)){status.textContent="Enter a valid flight number.";return;}
+  editingFlight=i;flightStep=0;
+  get("new-flight-number").value=number;
+  const f=flights[i];
+  const localDate=new Intl.DateTimeFormat("en-CA",{year:"numeric",month:"2-digit",day:"2-digit",timeZone:get("timezone").value||"UTC"}).formatToParts(new Date());
+  const part=t=>localDate.find(p=>p.type===t).value;
+  get("new-flight-date").value=f?.date||part("year")+"-"+part("month")+"-"+part("day");
+  get("new-flight-passenger").value=f?.passenger||"";
+  get("flight-dialog-title").textContent=number;
+  get("flight-date-step").hidden=false;get("flight-name-step").hidden=true;
+  get("flight-next").textContent="Next";get("flight-dialog-message").textContent="";
+  get("flight-dialog").showModal();
+}
+get("add-flight").addEventListener("click",()=>openFlight());
+get("new-flight-number").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();openFlight();}});
+get("flight-cancel").addEventListener("click",()=>get("flight-dialog").close());
+get("flight-next").addEventListener("click",()=>{
+  if(flightStep===0){
+    if(!get("new-flight-date").value){get("flight-dialog-message").textContent="Choose the departure date.";return;}
+    flightStep=1;get("flight-date-step").hidden=true;get("flight-name-step").hidden=false;get("flight-next").textContent="Add flight";get("new-flight-passenger").focus();return;
+  }
+  const passenger=get("new-flight-passenger").value.trim(),number=get("new-flight-number").value,date=get("new-flight-date").value;
+  if(!passenger){get("flight-dialog-message").textContent="Enter the passenger's name.";return;}
+  if(flights.some((f,i)=>i!==editingFlight&&f.number===number&&f.date===date&&f.passenger.toLowerCase()===passenger.toLowerCase())){get("flight-dialog-message").textContent="This flight is already listed.";return;}
+  if(editingFlight<0&&flights.length>=12){get("flight-dialog-message").textContent="Maximum 12 flights.";return;}
+  const row={number,date,passenger};
+  if(editingFlight>=0)flights[editingFlight]=row;else flights.push(row);
+  get("flight-dialog").close();get("new-flight-number").value="";renderFlights();status.textContent="Flight added. Save settings to apply.";
+});
 function showFlight(f,timezone){
   for(const k of flightFields)flightInput(k).value=f?.[k]||((k==="departure_zone"||k==="arrival_zone")?timezone:"");
   get("flight-tracking").checked=Boolean(f?.tracking);
@@ -99,7 +142,7 @@ function show(p){
   weatherLocation=p.location;selected=[...p.teams];
   get("stocks").value=(p.stocks||popular).join(", ");
   get("shabbat_enabled").checked=p.shabbat_enabled!==false;
-  showFlight(p.flight,p.timezone);
+  showFlight(p.flight,p.timezone);flights=[...(p.flights||[])];get("flight_api_key").value=p.flight_api_key||"";renderFlights();
   for(const input of regionInputs())input.checked=p.news_regions.includes(input.value);
   document.documentElement.dataset.theme=p.theme;showLocation();renderTeams();
 }
@@ -119,7 +162,7 @@ form.addEventListener("submit",async e=>{
     const values=Object.fromEntries(fields.map(key=>[key,get(key).value]));
     for(const key of speeds)values[key]=Number(get(key).value);
     new Intl.DateTimeFormat("en-US",{timeZone:values.timezone.trim()});
-    Object.assign(values,{stocks:[...new Set(get("stocks").value.toUpperCase().split(/[ ,;]+/).filter(Boolean))],flight:flightValue(),shabbat_enabled:get("shabbat_enabled").checked,location:weatherLocation,teams:selected,news_regions:regionInputs().filter(e=>e.checked).map(e=>e.value)});
+    Object.assign(values,{flights,flight_api_key:get("flight_api_key").value.trim(),stocks:[...new Set(get("stocks").value.toUpperCase().split(/[ ,;]+/).filter(Boolean))],flight:flightValue(),shabbat_enabled:get("shabbat_enabled").checked,location:weatherLocation,teams:selected,news_regions:regionInputs().filter(e=>e.checked).map(e=>e.value)});
     const r=await fetch("api/settings",{method:"POST",headers:{"Content-Type":"application/json","X-Daylight-CSRF":csrf},body:JSON.stringify(values)});
     const data=await r.json();if(!r.ok)throw Error(data.error||"Save failed.");
     show(data);status.textContent="Saved. Connected displays refresh within 15 seconds.";readStatus();

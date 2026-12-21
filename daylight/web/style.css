@@ -87,3 +87,29 @@ body.display{position:fixed;inset:0;overflow:hidden}
 .settings-panel .settings-section fieldset{border:0;border-radius:0;padding:1rem}
 .settings-section.sync-panel{padding:0}
 .sync-content{padding:1rem}
+
+/* One weather view, never alternates. All five days have their own icons. */
+.weather-panel{gap:.25rem;min-height:0}
+.weather-panel .weather-main{gap:.5rem}
+.weather-panel .weather-temp{font-size:clamp(2.2rem,4vw,3.8rem)}
+.weather-panel .weather-icon{font-size:clamp(2rem,3.5vw,3.3rem)}
+.weather-panel .weather-details{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:.35rem}
+.weather-panel .forecast{padding:.3rem 0;border-top:1px solid var(--line)}
+.weather-panel .forecast-icon{font-size:1.25rem}
+.weather-panel .forecast-label{display:block;font-size:.66rem;line-height:1.1}
+.weather-panel .forecast-day strong{font-size:.8rem;white-space:nowrap}
+.sports-lanes{display:grid;grid-template-rows:minmax(2.75rem,.5fr) minmax(4rem,1fr) minmax(4rem,1fr);flex:1 0 auto;gap:.3rem;min-height:14rem}
+.sports-lanes[data-live=yes]{grid-template-rows:minmax(7rem,1.55fr) minmax(3.5rem,.8fr) minmax(3.5rem,.8fr)}
+.sports-lane{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.sports-lane .subheading{margin:.15rem 0 .2rem}
+.display .sports-lane .vertical-carousel{flex:1 1 0;min-height:0}
+.live-lane .score-line{font-size:1.04em}.live-lane .score-line strong{font-size:1.5em;color:var(--accent)}
+.live-lane .game{padding:.4rem .7rem}
+.flight-card+.flight-card{border-top:1px solid var(--line);padding-top:.35rem;margin-top:.35rem}
+#flight-content{display:flex;gap:.5rem;flex-wrap:wrap}
+.flight-card{flex:1 1 14rem;min-width:0}
+.flight-route{font-size:1.1rem;letter-spacing:.04em;font-weight:600}
+.settings-panel dialog{width:min(90vw,420px);color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:1.25rem}
+.settings-panel dialog::backdrop{background:#0009}
+.flight-dialog-fields{display:grid;gap:.7rem}
+.flight-dialog-actions{display:flex;justify-content:flex-end;gap:.5rem;margin-top:.75rem}

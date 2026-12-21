@@ -1,7 +1,7 @@
 "use strict";
 const get=id=>document.getElementById(id);
 let preferences=null,clockFormat,dateFormat,zoneFormat;
-let weatherPage=0,lastWeatherFlip=0,lastAlertTime=0,compact=false;
+let lastAlertTime=0,compact=false;
 const carousels=new Map();
 function layoutState(){
   const layout=preferences?.layout||"adaptive";
@@ -51,7 +51,6 @@ function tick(){
   get("period").textContent=part("dayPeriod");
   get("date").textContent=dateFormat.format(now);
   get("zone").textContent=zoneFormat.formatToParts(now).find(p=>p.type==="timeZoneName")?.value||preferences.timezone;
-  if(Date.now()-lastWeatherFlip >= (preferences.weather_seconds||12)*1000){lastWeatherFlip=Date.now();weatherPage++;renderWeather();fitViewport();}
   if(Date.now()-lastAlertTime>10000){renderAlerts();fitViewport();lastAlertTime=Date.now();}
 }
 function weatherInfo(code,night=false){
@@ -70,7 +69,7 @@ function weatherInfo(code,night=false){
 const round=n=>Number.isFinite(n)?Math.round(n):"—";
 const temperature=n=>Number.isFinite(n)?Math.round(n)+"°":"—";
 function localWallTime(value){
-  const m=String(value||"").match(/T(\d\d):(\d\d)/);if(!m)return "—";
+  const m=String(value||"").match(/[T ](\d\d):(\d\d)/);if(!m)return "—";
   const h=Number(m[1]);return preferences.hour_format==="24"?m[1]+":"+m[2]:(h%12||12)+":"+m[2]+" "+(h>=12?"PM":"AM");
 }
 function weatherDate(day){const d=new Date(day+"T12:00:00Z");return Number.isFinite(d.getTime())?new Intl.DateTimeFormat("en-US",{weekday:"short",timeZone:"UTC"}).format(d):"—";}
@@ -83,9 +82,8 @@ function sectionsStatus(entries){
 function renderWeather(){
   const w=preferences.weather||{},data=w.data,forecast=get("forecast"),details=get("weather-details");
   forecast.replaceChildren();details.replaceChildren();
-  const showingForecast=Boolean(data&&weatherPage%2);
-  forecast.hidden=!showingForecast;get("weather-current").hidden=showingForecast;
-  get("weather-page").textContent=showingForecast?"Five-day forecast · "+data.location:"Current weather";
+  forecast.hidden=!data;get("weather-current").hidden=false;
+  get("weather-page").textContent="Weather · five-day outlook · High / low";
   if(!data){
     get("weather-temp").textContent="—";get("weather-icon").textContent="";get("weather-location").textContent="";
     get("weather-condition").textContent=w.status==="configure"?"Set a weather city in settings":w.status==="unavailable"?"Weather unavailable · see settings":"Fetching weather…";
@@ -95,8 +93,7 @@ function renderWeather(){
   get("weather-temp").textContent=temperature(current.temperature_2m)+(Number.isFinite(current.temperature_2m)?data.units:"");
   get("weather-icon").textContent=icon;get("weather-condition").textContent=condition;get("weather-location").textContent=data.location;
   get("weather-status").textContent=w.status==="stale"?"Last known forecast · may be outdated":"";
-  details.append(metric("High / low",temperature(today.temperature_2m_max)+" / "+temperature(today.temperature_2m_min)),
-    metric("Wind",round(current.wind_speed_10m)+" "+(data.units==="F"?"mph":"km/h")),
+  details.append(metric("Wind",round(current.wind_speed_10m)+" "+(data.units==="F"?"mph":"km/h")),
     metric("Humidity",round(current.relative_humidity_2m)+"%"),
     metric("Sunrise",localWallTime(today.sunrise)),metric("Sunset",localWallTime(today.sunset)));
   for(const [i,d] of data.days.entries()){
@@ -182,21 +179,20 @@ function renderSports(){
   get("sports-status").textContent=sectionsStatus(s.leagues);
   if(s.leagues.some(l=>l.schedule_status==="unavailable"||l.schedule_status==="stale"))
     get("sports-status").textContent="Schedule may be incomplete · see settings";
-  const rows=[];
-  if(s.leagues.length){
-    for(const [type,title,games,empty] of [
-      ["live","Live",s.live,s.leagues.every(l=>l.status==="fresh")?"No live games":"Waiting for live scores"],
-      ["upcoming","On the schedule",s.upcoming,s.leagues.every(l=>l.schedule_status==="fresh")?"No upcoming games in the next 7 days":"Waiting for schedule data"],
-      ["recent","Last 7 days",s.recent,s.leagues.every(l=>l.schedule_status==="fresh")?"No final scores in the last 7 days":"Waiting for results"]]){
-        rows.push({title,empty:games.length?null:empty});
-        for(const game of games)rows.push({game,type,status:s.leagues.find(l=>l.league===game.league)?.status});
+  get("sports-panel").dataset.live=s.live.length?"yes":"no";
+  for(const [id,type,games,empty] of [
+    ["sports-live","live",s.live,s.leagues.length?(s.leagues.every(l=>l.status==="fresh")?"No live games":"Waiting for live scores"):"Choose teams in settings"],
+    ["sports-upcoming","upcoming",s.upcoming,s.leagues.every(l=>l.schedule_status==="fresh")?"No upcoming games":"Waiting for schedule data"],
+    ["sports-recent","recent",s.recent,s.leagues.every(l=>l.schedule_status==="fresh")?"No recent results":"Waiting for results"]]){
+    const rows=games.map(game=>({game,status:s.leagues.find(l=>l.league===game.league)?.status}));
+    // A single live game remains still and prominent; multiple games loop.
+    if(type==="live"&&rows.length===1){
+      const sig=JSON.stringify([rows,preferences.timezone,preferences.hour_format]);
+      if(carousels.get(id)?.signature!==sig){
+        get(id).replaceChildren(gameCard(rows[0].game,type));carousels.set(id,{signature:sig});
       }
+    }else scrollCarousel(id,rows,preferences.sports_speed||22,"vertical",row=>gameCard(row.game,type),empty);
   }
-  scrollCarousel("sports-carousel",rows,preferences.sports_speed||22,"vertical",row=>{
-    if(row.game)return gameCard(row.game,row.type);
-    const group=element("div",undefined,"sports-label");group.append(element("h3",row.title,"subheading"));
-    if(row.empty)group.append(element("p",row.empty,"muted empty"));return group;
-  },"Follow your teams in settings to see live games and results.");
 }
 function renderAlerts(){
   const alert=get("alerts"),s=preferences?.sports;alert.replaceChildren();
@@ -225,8 +221,25 @@ function renderExtras(){
     }else target.append(element("p",z.status==="unavailable"?"Shabbat times unavailable":"Loading Shabbat times…","muted empty"));
   }
   const f=preferences.flight,fp=get("flight-panel"),ft=get("flight-content");
-  fp.hidden=!f;ft.replaceChildren();
-  if(f){
+  const active=preferences.flights||[];
+  fp.hidden=!f&&!active.length;ft.replaceChildren();
+  for(const flight of active){
+    const row=element("div",undefined,"flight-card");
+    const e=flight.entry||{},d=e.data||{};
+    const labels={Expected:"Scheduled",EnRoute:"In flight",Departed:"Departed",CheckIn:"Check-in",Boarding:"Boarding",GateClosed:"Gate closed",Delayed:"Delayed",Approaching:"Approaching",Canceled:"Cancelled",Diverted:"Diverted",CanceledUncertain:"Possible cancellation",Unknown:"Status unknown",NotFound:"No matching flight",Ambiguous:"Multiple matching flights",RouteOnly:"Route only · no confirmed status",GroundSighting:"Aircraft sighted on ground · unconfirmed",AirborneSighting:"Aircraft sighted airborne · unconfirmed"};
+    row.append(element("strong",flight.passenger+" · "+flight.number+(d.airline?" · "+d.airline:""),"ambient-title"));
+    const route=(d.departure?.airport||"—")+" → "+(d.arrival?.airport||"—");
+    row.append(element("div",route,"flight-route"));
+    const wall=t=>t?String(t).slice(0,10)+" · "+localWallTime(t):"—";
+    for(const [label,m] of [["Departure",d.departure],["Arrival",d.arrival]]){
+      if(m?.scheduled||m?.revised){
+        row.append(element("div",label+" "+wall(m.scheduled)+(m.revised&&m.revised!==m.scheduled?" · Revised "+wall(m.revised):""),"ambient-times"));
+      }
+    }
+    row.append(element("small",(labels[d.status]||"Waiting for flight status")+(e.status==="stale"?" · Last known":e.status==="unavailable"?" · Provider unavailable":"")+" · "+(d.source||"Not yet synced")+(e.updated?" · Updated "+new Date(e.updated*1000).toLocaleTimeString():""),"muted"));
+    ft.append(row);
+  }
+  if(f&&!active.length){
     ft.append(element("strong",f.number+" · "+f.origin+" → "+f.destination,"ambient-title"));
     ft.append(element("div","Dep. "+formatFlightTime(f.scheduled_departure,f.departure_zone)+" · Arr. "+formatFlightTime(f.scheduled_arrival,f.arrival_zone),"ambient-times"));
     const t=f.tracking;
@@ -260,7 +273,6 @@ function apply(p){
   clockFormat=new Intl.DateTimeFormat("en-US",{...zone,hour:"numeric",minute:"2-digit",hourCycle:p.hour_format==="24"?"h23":"h12"});
   dateFormat=new Intl.DateTimeFormat("en-US",{...zone,weekday:"long",month:"long",day:"numeric",year:"numeric"});
   zoneFormat=new Intl.DateTimeFormat("en-US",{...zone,timeZoneName:"long"});
-  if(!preferences||preferences.weather_seconds!==p.weather_seconds)lastWeatherFlip=Date.now();
   preferences=p;document.documentElement.dataset.theme=p.theme;document.documentElement.dataset.layout=p.layout||"adaptive";
   get("city").textContent=p.city;layoutState();tick();renderData();
 }

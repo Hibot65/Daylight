@@ -1,3 +1,8 @@
+# 0.2.2
+- Combine current weather and five-day forecast into one steady view with condition icons.
+- Separate live, upcoming, and recent sports lanes with enlarged live scores.
+- Add flight-number/date/passenger dialog, multiple saved flights, day-of tracking and optional AeroDataBox free-plan key. Poll every 30 minutes; stop on reported arrival; budget cap and no-key sightings fallback.
+
 # 0.2.1
 - Continuous looping horizontal market ticker and vertical news/sports carousels with independent speed settings.
 - News and sports lanes stretch into available screen space; full-window fit preserved.

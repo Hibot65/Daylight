@@ -20,3 +20,7 @@ Choose popular or custom comma-separated stock symbols (empty hides the tile). S
 ## New in 0.2.1
 
 Markets scroll horizontally; headlines and sports continuously scroll vertically inside their available columns. Open Carousel speeds in settings to independently adjust the three scrolling speeds and weather flip interval. Up to 25 dated stories per enabled region, limited to 48 hours old and refreshed every 15 minutes. All settings groups are collapsible.
+
+## New in 0.2.2
+
+Weather is now one fixed current/forecast view. Live games, upcoming games and recaps have independent lanes. For flight status, open On the Horizon, add a flight number, select its departure day and name the passenger, then save. For full status configure an AeroDataBox RapidAPI free-plan key. Without it, sightings are unconfirmed and no ETA is available. See README for monthly cap and privacy details.

@@ -1,5 +1,6 @@
 """Daylight: independent read-only display and trusted HA ingress listeners."""
 import hmac
+from datetime import date
 import re
 import json
 import logging
@@ -27,7 +28,7 @@ DEFAULT_LOCATION = {"name":"New York, United States","latitude":40.7143,"longitu
                     "timezone":"America/New_York"}
 DEFAULTS = {**LEGACY_DEFAULTS, "location":DEFAULT_LOCATION, "units":"F",
             "layout":"adaptive", "news_regions":["US","Israel","World"], "teams":[], "stocks":POPULAR, "flight":None, "shabbat_enabled":True,
-            "candle_minutes":"auto", "havdalah_rule":"nightfall", "market_speed":45, "news_speed":18, "sports_speed":22, "weather_seconds":12}
+            "candle_minutes":"auto", "havdalah_rule":"nightfall", "market_speed":45, "news_speed":18, "sports_speed":22, "weather_seconds":12, "flights":[], "flight_api_key":""}
 ASSETS = {"style.css": "text/css; charset=utf-8",
           "display.js": "text/javascript; charset=utf-8",
           "settings.js": "text/javascript; charset=utf-8"}
@@ -84,6 +85,22 @@ def validate(value):
     for key,lo,hi in (("market_speed",10,100),("news_speed",8,60),("sports_speed",8,60),("weather_seconds",5,120)):
         if type(value[key]) is not int or not lo<=value[key]<=hi:
             raise ValueError("Invalid carousel speed.")
+    key=value["flight_api_key"]
+    if not isinstance(key,str) or len(key)>200 or (key and not re.fullmatch(r"[A-Za-z0-9_-]+",key)):
+        raise ValueError("Invalid flight API key.")
+    flights=value["flights"]
+    if not isinstance(flights,list) or len(flights)>12: raise ValueError("Add up to 12 flights.")
+    seen=set()
+    for row in flights:
+        if not isinstance(row,dict) or set(row)!={"number","date","passenger"}: raise ValueError("Invalid saved flight.")
+        num,day,name=row["number"],row["date"],row["passenger"]
+        if not isinstance(num,str) or not FLIGHT.fullmatch(num): raise ValueError("Invalid flight number.")
+        if not isinstance(day,str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}",day): raise ValueError("Select a departure date.")
+        date.fromisoformat(day)
+        if not isinstance(name,str) or not name.strip() or len(name)>60 or not name.isprintable(): raise ValueError("Enter a passenger name (up to 60 characters).")
+        ident=(num,day,name.casefold())
+        if ident in seen: raise ValueError("Duplicate flight.")
+        seen.add(ident)
     stocks=value["stocks"]
     if not isinstance(stocks,list) or len(stocks)>20 or any(not isinstance(x,str) or not SYMBOL.fullmatch(x) for x in stocks) or len(set(stocks))!=len(stocks):
         raise ValueError("Enter up to 20 unique stock symbols.")
@@ -142,7 +159,7 @@ class Server(ThreadingHTTPServer):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "Daylight/0.2.1"
+    server_version = "Daylight/0.2.2"
     sys_version = ""
 
     def setup(self):
@@ -293,7 +310,7 @@ def main():
         thread.start()
     worker=threading.Thread(target=feeds.run,args=(stop,),daemon=True)
     worker.start()
-    LOG.info("Daylight 0.2.1 ready: display 8085, HA ingress 8099")
+    LOG.info("Daylight 0.2.2 ready: display 8085, HA ingress 8099")
     try:
         while not stop.wait(1):
             if not all(t.is_alive() for t in threads):

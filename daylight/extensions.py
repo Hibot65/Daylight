@@ -111,3 +111,63 @@ def track(f):
         if ground: return {"status":"ground","timestamp":now}
         return {"status":"airborne","altitude":alt,"timestamp":now}
     return {"status":"not_seen","timestamp":now}
+
+# Public flight identifiers only. Passenger names never enter provider calls.
+FLIGHT_INTERVAL=1800
+def status_key(f, keyed):
+    return "flight-status:"+("aero:" if keyed else "adsb:")+f["number"]+":"+f["date"]
+
+def flight_day(f, zone, now, data=None):
+    from datetime import date
+    # When available use the departure airport's offset from scheduledTime.local.
+    local=(data or {}).get("departure",{}).get("scheduled","")
+    try:
+        tz=datetime.fromisoformat(local.replace("Z","+00:00")).tzinfo or ZoneInfo(zone)
+    except (ValueError,TypeError,AttributeError): tz=ZoneInfo(zone)
+    days=(datetime.fromtimestamp(now,tz).date()-date.fromisoformat(f["date"])).days
+    return days
+
+def movement(m):
+    airport=m.get("airport") or {}
+    def ts(field):
+        value=(m.get(field) or {}).get("local")
+        if not isinstance(value,str): return ""
+        try: datetime.fromisoformat(value.replace("Z","+00:00"))
+        except ValueError: return ""
+        return value
+    return {"airport":str(airport.get("iata") or airport.get("icao") or "—")[:4],
+            "city":str(airport.get("municipalityName") or airport.get("shortName") or airport.get("name") or "")[:80],
+            "scheduled":ts("scheduledTime"),"revised":ts("revisedTime")}
+
+def parse_flight_status(raw, flight_date):
+    if not isinstance(raw,list): raise ValueError("Unexpected flight response")
+    matches=[]
+    for row in raw:
+        dep=movement(row.get("departure") or {}); arr=movement(row.get("arrival") or {})
+        if dep["scheduled"] and not dep["scheduled"].startswith(flight_date): continue
+        matches.append({"source":"AeroDataBox","status":str(row.get("status") or "Unknown")[:40],
+                        "airline":str((row.get("airline") or {}).get("name",""))[:80],
+                        "departure":dep,"arrival":arr})
+    if len(matches)!=1:
+        return {"source":"AeroDataBox","status":"Ambiguous" if matches else "NotFound"}
+    return matches[0]
+
+def live_flight(number, day, key):
+    raw=request("https://aerodatabox.p.rapidapi.com/flights/number/"+quote(number,safe="")+"/"+day,
+                {"dateLocalRole":"Departure","withLocation":"false","withFlightPlan":"false"},
+                extra_headers={"X-RapidAPI-Key":key,"X-RapidAPI-Host":"aerodatabox.p.rapidapi.com"})
+    return parse_flight_status(raw,day)
+
+def free_flight(flight_number):
+    route=route_lookup(flight_number)
+    result={"source":"ADSBdb / adsb.lol","status":"RouteOnly",
+      "departure":{"airport":route["origin"]},"arrival":{"airport":route["destination"]}}
+    callsign=route.get("callsign","")
+    if not CALLSIGN.fullmatch(callsign): return result
+    raw=request("https://api.adsb.lol/v2/callsign/"+callsign)
+    for a in raw.get("ac",[]):
+        if str(a.get("flight","")).strip().upper()!=callsign or not number(a.get("seen")) or not 0<=a["seen"]<=120: continue
+        if a.get("alt_baro")=="ground": result["status"]="GroundSighting"
+        elif number(a.get("alt_baro")): result["status"]="AirborneSighting"
+        break
+    return result

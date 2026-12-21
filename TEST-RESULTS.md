@@ -33,3 +33,9 @@ Prior v0.0.2: nine HTTP/storage tests passed; ingress preview source and read-on
 - 32 Python tests passed, including long RSS queues (75 default-region fixture stories), 15-minute refresh intervals, age filtering, migration and speed validation.
 - Node simulated frontend test passed: duplicated looping carousel tracks, unchanged news track on polling, speed persistence, weather flip, existing settings and display.
 - Optional Chromium smoke tests updated for collapsible settings and animation; browser binary remains unavailable in this environment. Actual iPad display and source connectivity not verified.
+
+## 0.2.2
+
+- 36 Python tests passed, including flight date matching, provider parsing, revised times, monthly quota, day-of display, shared queries and arrival clearing.
+- Node frontend simulation passed with simultaneous weather, separate sports lanes, flight dialog and settings persistence.
+- Real iPad rendering and real provider credentials/network responses remain unverified.

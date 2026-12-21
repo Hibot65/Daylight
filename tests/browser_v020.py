@@ -35,7 +35,7 @@ with tempfile.TemporaryDirectory() as d:
             initial=page.locator("#headlines .carousel-track").evaluate("e=>getComputedStyle(e).transform")
             page.wait_for_timeout(12500)
             expect(page.locator("#forecast")).to_be_visible()
-            expect(page.locator("#weather-current")).not_to_be_visible()
+            expect(page.locator("#weather-current")).to_be_visible()
             assert page.locator("#headlines .carousel-track").evaluate("e=>getComputedStyle(e).transform")!=initial
             assert page.locator("#headlines .carousel-group").first.locator("article").count()>=3
             settings=b.new_page(viewport={"width":390,"height":844});settings.on("pageerror",lambda e:errors.append(str(e)))
@@ -46,6 +46,7 @@ with tempfile.TemporaryDirectory() as d:
             settings.get_by_text("Shabbat zmanim",exact=True).click()
             settings.locator("#havdalah_rule").select_option("72")
             settings.get_by_text("On the Horizon · flight",exact=True).click()
+            settings.get_by_text("Legacy manual flight (optional)",exact=True).click()
             settings.locator("#clear-flight").click()
             settings.get_by_text("Carousel speeds",exact=True).click()
             settings.locator("#news_speed").fill("30")

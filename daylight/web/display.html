@@ -34,7 +34,11 @@
     </section>
     <section class="sports-panel" aria-labelledby="sports-heading">
       <div class="section-heading"><h2 id="sports-heading">Your Teams</h2><span id="sports-status" class="muted section-status"></span></div>
-      <div id="sports-carousel" class="vertical-carousel"></div>
+      <div id="sports-panel" class="sports-lanes" data-live="no">
+        <section class="sports-lane live-lane"><h3 class="subheading">Live games</h3><div id="sports-live" class="vertical-carousel"></div></section>
+        <section class="sports-lane"><h3 class="subheading">Upcoming games</h3><div id="sports-upcoming" class="vertical-carousel"></div></section>
+        <section class="sports-lane"><h3 class="subheading">Last 7 days</h3><div id="sports-recent" class="vertical-carousel"></div></section>
+      </div>
     </section>
   </div>
   <footer class="display-footer"><span id="connection" role="status">Connecting to server</span><span>Weather: Open-Meteo · Scores: ESPN</span></footer>
