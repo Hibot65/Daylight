@@ -95,6 +95,18 @@ class DaylightTest(unittest.TestCase):
         self.assertEqual(self.req(self.display, "/display.js")[0], 200)
         self.assertEqual(self.req(self.display, "/../app.py")[0], 404)
 
+    def test_ingress_preview_uses_real_display(self):
+        self.assertIn(b'href="preview/"', self.req(self.admin, "/")[1])
+        self.assertEqual(self.req(self.admin, "/preview/"), self.req(self.display, "/"))
+        self.assertEqual(self.req(self.admin, "/preview/api/display"), self.req(self.display, "/api/display"))
+        for name in ("style.css", "display.js"):
+            self.assertEqual(self.req(self.admin, "/preview/" + name), self.req(self.display, "/" + name))
+        for path in ("/preview/", "/preview/api/display", "/preview/display.js"):
+            self.assertEqual(self.req(self.locked, path)[0], 403)
+            self.assertEqual(self.req(self.display, path)[0], 404)
+        self.assertEqual(self.req(self.admin, "/preview/api/settings")[0], 404)
+        self.assertEqual(self.req(self.admin, "/preview/api/display", DEFAULTS)[0], 404)
+
     def test_timezone(self):
         self.assertEqual(validate({**DEFAULTS,"timezone":"Asia/Jerusalem"})["timezone"], "Asia/Jerusalem")
         with self.assertRaises(ValueError):

@@ -79,7 +79,7 @@ class Server(ThreadingHTTPServer):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "Daylight/0.0.1"
+    server_version = "Daylight/0.0.2"
     sys_version = ""
 
     def setup(self):
@@ -140,6 +140,16 @@ class Handler(BaseHTTPRequestHandler):
                     return self.json(200, {"status": "ok"})
                 allowed = {"style.css", "display.js"}
             else:
+                # Authenticated display preview. Reuse the same HTML, assets and
+                # preference snapshot as the read-only wall display; all relative
+                # URLs resolve below the ingress prefix and /preview/.
+                if path == "/preview/":
+                    return self.file("display.html", "text/html; charset=utf-8")
+                if path == "/preview/api/display":
+                    return self.json(200, self.server.store.read())
+                if path in {"/preview/style.css", "/preview/display.js"}:
+                    name = path.removeprefix("/preview/")
+                    return self.file(name, ASSETS[name])
                 if path in {"/", "/settings"}:
                     return self.file("settings.html", "text/html; charset=utf-8")
                 if path == "/api/settings":
@@ -188,7 +198,7 @@ def main():
     threads = [threading.Thread(target=s.serve_forever, daemon=True) for s in (display, ingress)]
     for thread in threads:
         thread.start()
-    LOG.info("Daylight 0.0.1 ready: display 8085, HA ingress 8099")
+    LOG.info("Daylight 0.0.2 ready: display 8085, HA ingress 8099")
     try:
         while not stop.wait(1):
             if not all(t.is_alive() for t in threads):

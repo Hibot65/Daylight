@@ -1,3 +1,9 @@
+# Daylight 0.0.2 — verification
+
+- Nine HTTP/storage tests passed, including the new authenticated display preview, asset parity, and denial on the unauthenticated listener.
+- Node frontend simulation passed again.
+- Actual Home Assistant ingress, browser popup/rendering and Pi deployment remain to be verified.
+
 # Daylight 0.0.1 — verification
 
 ## Passed locally

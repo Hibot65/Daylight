@@ -1,4 +1,4 @@
-# Daylight 0.0.1
+# Daylight 0.0.2
 
 A minimal, private ambient clock dashboard and Home Assistant app (formerly add-on).
 This release verifies deployment first; weather, news, sports and flights are not implemented yet.
@@ -31,9 +31,9 @@ No credentials, personal configuration or data belong in the repository.
 3. In Home Assistant, go to **Settings → Apps (or Add-ons) → Install app / Add-on Store**. Open the three-dot menu, choose **Repositories**, paste `https://github.com/Hibot65/Daylight` and add it.
 4. Find **Daylight** under the Daylight repository section. Select **Install**. Supervisor builds the Docker image on the Pi; allow several minutes and avoid stopping existing Home Assistant services. First installation requires internet access for the base image and timezone package.
 5. Check the Network configuration: host TCP port 8085 should be mapped to container TCP port 8085. If already used, choose another host port and substitute it in the display URL.
-6. Enable **Start on boot** and **Watchdog**, then choose **Start**. Keep Protection mode enabled. Check Logs for `Daylight 0.0.1 ready: display 8085, HA ingress 8099`.
+6. Enable **Start on boot** and **Watchdog**, then choose **Start**. Keep Protection mode enabled. Check Logs for `Daylight 0.0.2 ready: display 8085, HA ingress 8099`.
 7. Select **Open Web UI**. This opens settings inside Home Assistant via authenticated ingress; optionally turn on **Show in sidebar**.
-8. Save a city, matching timezone, theme and time format.
+8. Save a city, matching timezone, theme and time format. Select **Open Display** for an authenticated preview in a new tab, even if direct port 8085 is unreachable over Tailscale.
 9. On a separate screen on your home network, open `http://<HA-LAN-IP>:8085/` (replace the placeholder with your Pi's LAN IP). Do not enter the angle brackets. If Tailscale permits access to this host port, you may also use the Pi's reachable Tailscale IP or its LAN IP via an approved subnet route. The Home Assistant Tailscale app may only route ingress/HA, so direct display access is not guaranteed remotely.
 10. Verify the clock, save another theme in the settings page, and wait up to 15 seconds while connected (allow longer with a sleeping/backgrounded browser). Restart Daylight and verify the preferences remain.
 11. If you choose to return the GitHub repository to private, the locally built app should continue running. Repository refreshes, updates, rebuilds and reinstalls may fail until access is restored. Do not remove the repository as a way to change its visibility.
