@@ -12,6 +12,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 from urllib.parse import urlencode
@@ -34,7 +35,7 @@ MAX_BYTES = 8 * 1024 * 1024
 
 def request(url, params=None, is_json=True):
     if params: url += "?" + urlencode(params)
-    req = Request(url, headers={"User-Agent":"Daylight/0.1.1 (personal home dashboard)",
+    req = Request(url, headers={"User-Agent":"Daylight/0.1.2 (personal home dashboard)",
                                "Accept":"application/json" if is_json else "application/rss+xml, application/xml, text/xml", "Accept-Encoding":"gzip"})
     with urlopen(req, timeout=15) as response:
         if not response.geturl().startswith("https://"):
@@ -123,23 +124,88 @@ def news(region):
     source,url=NEWS[region]
     return parse_news(request(url,is_json=False),region,source)
 
-def sports(league, now=None, live_only=False):
+class SportsDayCache:
+    """Avoid repeatedly fetching the same historical and future scoreboards."""
+    def __init__(self):
+        self.lock=threading.Lock()
+        self.entries={}
+        self.generation=0
+
+    def clear(self):
+        with self.lock:
+            self.entries.clear()
+            self.generation+=1
+
+    def get(self,league,date,today):
+        key=(league,date)
+        age=(date-today).days
+        ttl=45 if age in (-1,0) else 1800 if age>0 else 21600
+        with self.lock:
+            cached=self.entries.get(key)
+            generation=self.generation
+            if cached and time.monotonic()-cached[0]<ttl:
+                return cached[1]
+        games=fetch_score_day(league,date)
+        with self.lock:
+            if generation==self.generation:
+                self.entries[key]=(time.monotonic(),games)
+                # Keep a bounded rolling cache and never persist team choices externally.
+                for old in list(self.entries):
+                    if abs((old[1]-today).days)>9:
+                        self.entries.pop(old,None)
+        return games
+
+
+def fetch_score_day(league,date):
+    # ESPN Site API no longer accepts YYYYMMDD-YYYYMMDD. A single date is
+    # supported, including for NFL/MLB. Professional leagues have fewer
+    # than 25 daily games, so no limit or other nonessential parameter.
+    raw=request("https://site.api.espn.com/apis/site/v2/sports/"+LEAGUES[league]+"/scoreboard",
+                {"dates":date.strftime("%Y%m%d")})
+    return parse_scores(raw,league)
+
+
+class SportsResult(list):
+    def __init__(self,values,error=None):
+        super().__init__(values)
+        self.error=error
+
+
+def sports(league, now=None, live_only=False, cache=None):
     now=datetime.now(timezone.utc) if now is None else now
-    start=now-timedelta(days=1 if live_only else 8)
-    end=now+timedelta(days=1 if live_only else 7)
+    eastern=now.astimezone(ZoneInfo("America/New_York"))
+    today=eastern.date()
+    # Yesterday is checked during early morning for games that started
+    # before midnight ET and haven't finished. Other upcoming dates are
+    # covered by the schedule refresh, rather than polling them each minute.
+    if live_only:
+        dates=[today]
+        if eastern.hour<6: dates.append(today-timedelta(days=1))
+    else:
+        # Query nearest dates first. A day's ESPN response may include a
+        # whole football week; event ID deduplication below handles that.
+        dates=sorted((today+timedelta(days=i) for i in range(-8,8)),
+                     key=lambda day:(abs((day-today).days),day))
     results={}
-    # Split the wide date range into bounded four-day requests. Long ESPN
-    # queries can be truncated or produce oversized responses.
-    cursor=start
-    while cursor.date()<=end.date():
-        until=min(cursor+timedelta(days=3),end)
-        dates=cursor.strftime("%Y%m%d")+"-"+until.strftime("%Y%m%d")
-        raw=request("https://site.api.espn.com/apis/site/v2/sports/"+LEAGUES[league]+"/scoreboard",
-                    {"dates":dates,"limit":100})
-        for game in parse_scores(raw,league):
-            results[game["id"] or (game["start"],tuple(t["key"] for t in game["teams"]))]=game
-        cursor=until+timedelta(days=1)
-    return list(results.values())
+    failures=[]
+    successful=0
+    for date in dates:
+        try:
+            games=cache.get(league,date,today) if cache is not None else fetch_score_day(league,date)
+            successful+=1
+            for game in games:
+                results[game["id"] or (game["start"],tuple(t["key"] for t in game["teams"]))]=game
+        except Exception as exc:
+            failures.append(exc)
+            # Avoid hammering an offline or rate-limited provider.
+            if isinstance(exc,HTTPError) and exc.code==429: break
+            if len(failures)>=3 and not successful: break
+    if failures and not successful:
+        raise failures[0]
+    error=None
+    if failures:
+        error=f"Some dates unavailable ({successful}/{len(dates)} received): "+explain_error(failures[0])
+    return SportsResult(results.values(),error)
 
 def explain_error(exc):
     # No raw URLs, query strings, provider body, IPs, or coordinates in diagnostics.
@@ -196,7 +262,7 @@ def summarize_game(game):
 class FeedCache:
     """Persistent last-good data and isolated background fetches. No network in display requests."""
     def __init__(self,store):
-        self.store=store; self.errors={}; self.next_due={}; self.pending={}; self.lock=threading.Lock(); self.refresh_event=threading.Event(); self.last_manual_refresh=None
+        self.store=store; self.errors={}; self.next_due={}; self.pending={}; self.lock=threading.Lock(); self.refresh_event=threading.Event(); self.last_manual_refresh=None; self.sports_days=SportsDayCache()
         with closing(store.connect()) as db,db:
             db.execute("CREATE TABLE IF NOT EXISTS feed_cache (key TEXT PRIMARY KEY, updated REAL NOT NULL, value TEXT NOT NULL)")
     def get(self,key,interval):
@@ -223,11 +289,23 @@ class FeedCache:
         # League-wide scoreboards, never a request containing favorite team IDs.
         leagues=sorted({key.split(":")[0] for key in p["teams"]})
         for league in leagues:
-            yield "sports-live:"+league,60,sports,(league,None,True)
+            yield "sports-live:"+league,60,sports,(league,None,True,self.sports_days)
         for league in leagues:
-            yield "sports:"+league,600,sports,(league,)
+            yield "sports:"+league,600,sports,(league,None,False,self.sports_days)
     def work(self,key,fn,args):
-        try: self.put(key,fn(*args))
+        try:
+            result=fn(*args)
+            if isinstance(result,SportsResult) and result.error:
+                # Preserve older known games while updating the successful dates.
+                previous=self.get(key,600)["data"] or []
+                merged={}
+                for game in [*previous,*result]:
+                    merged[game["id"] or (game["start"],tuple(t["key"] for t in game["teams"]))]=game
+                self.put(key,list(merged.values()))
+                with self.lock: self.errors[key]=result.error
+                LOG.warning("Provider %s partial: %s",key.split(":")[0],result.error)
+            else:
+                self.put(key,result)
         except Exception as exc:
             reason=explain_error(exc)
             with self.lock: self.errors[key]=reason
@@ -240,14 +318,16 @@ class FeedCache:
                     if self.refresh_event.is_set():
                         self.refresh_event.clear()
                         self.next_due.clear()
+                        self.sports_days.clear()
                     for key,interval,fn,args in self.jobs(self.store.read()):
                         active.add(key)
                         if key in self.pending and not self.pending[key].done(): continue
                         with self.lock: failed=key in self.errors
-                        if failed and self.next_due.get(key,0)>time.monotonic()+60:
-                            self.next_due[key]=time.monotonic()+60
+                        retry_delay=300 if failed and "HTTP 429" in failed else min(interval,60)
+                        if failed and self.next_due.get(key,0)>time.monotonic()+retry_delay:
+                            self.next_due[key]=time.monotonic()+retry_delay
                         if time.monotonic()<self.next_due.get(key,0): continue
-                        self.next_due[key]=time.monotonic()+(min(interval,60) if failed else interval)
+                        self.next_due[key]=time.monotonic()+(retry_delay if failed else interval)
                         self.pending[key]=pool.submit(self.work,key,fn,args)
                     for key in list(self.pending):
                         if key not in active and self.pending[key].done():
@@ -304,7 +384,8 @@ class FeedCache:
             leagues.append({"league":league,"status":st,"updated":latest["updated"] or entry["updated"],
                             "schedule_status":entry["status"],"live_status":latest["status"],"error":latest.get("error") or entry.get("error")})
             merged={}
-            for batch in (entry["data"] or [],latest["data"] or []):
+            ordered=sorted((entry,latest),key=lambda row:row["updated"] or 0)
+            for batch in (row["data"] or [] for row in ordered):
                 for g in batch:
                     merged[g["id"] or (g["start"],tuple(t["key"] for t in g["teams"]))]=g
             for game in merged.values():

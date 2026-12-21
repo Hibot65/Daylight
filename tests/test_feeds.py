@@ -9,7 +9,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"daylight"))
 from app import DEFAULTS, Store
 from catalog import BY_KEY, team_key
-from feeds import FeedCache, parse_news, parse_scores, summarize_game, weather, geocode, sports, explain_error, request
+from feeds import FeedCache, parse_news, parse_scores, summarize_game, weather, geocode, sports, explain_error, request, SportsDayCache
 from urllib.error import URLError, HTTPError
 import socket, gzip, io, json
 
@@ -45,14 +45,36 @@ class FeedTests(unittest.TestCase):
         a=parse_scores({"events":[event("x",-100,"post",True),event("bad",100,"pre",name="STATUS_POSTPONED")]},"NBA")
         self.assertEqual(len(a),1); self.assertEqual(a[0]["teams"][0]["key"],"NBA:NY")
         self.assertEqual(summarize_game(a[0]),"Knicks beat Celtics by 8 points.")
-    def test_sports_date_range(self):
+    def test_sports_single_days_and_cache(self):
+        def provider(url,params):
+            self.assertRegex(params["dates"],r"^\d{8}$")
+            self.assertEqual(set(params),{"dates"})
+            return {"events":[event("same",-100,"post",True)]}
+        now=datetime.fromtimestamp(NOW,timezone.utc)
+        cache=SportsDayCache()
+        with patch("feeds.request",side_effect=provider) as m:
+            self.assertEqual(len(sports("NFL",now,False,cache)),1)
+            self.assertEqual(m.call_count,16)
+            self.assertEqual({c.args[1]["dates"] for c in m.call_args_list},{f"202612{i:02d}" for i in range(13,29)})
+            sports("NFL",now,False,cache)
+            self.assertEqual(m.call_count,16)
+            cache.clear()
+            sports("NFL",now,True,cache)
+            self.assertEqual(m.call_args.args[1],{"dates":"20261221"})
+            self.assertEqual(m.call_count,17)
+    def test_sports_partial_failure(self):
+        def provider(url,params):
+            if params["dates"]=="20261228":
+                raise HTTPError(url,400,"Bad request",None,None)
+            return {"events":[event("same",-100,"post",True)]}
+        with patch("feeds.request",side_effect=provider):
+            result=sports("NBA",datetime.fromtimestamp(NOW,timezone.utc))
+            self.assertEqual(len(result),1)
+            self.assertIn("15/16",result.error)
+    def test_live_previous_date_overnight(self):
         with patch("feeds.request",return_value={"events":[]}) as m:
-            self.assertEqual(sports("NFL",datetime.fromtimestamp(NOW,timezone.utc)),[])
-            self.assertEqual([c.args[1]["dates"] for c in m.call_args_list],["20261213-20261216","20261217-20261220","20261221-20261224","20261225-20261228"])
-            self.assertTrue(all(c.args[1]["limit"]==100 for c in m.call_args_list))
-            m.reset_mock()
-            sports("NFL",datetime.fromtimestamp(NOW,timezone.utc),True)
-            self.assertEqual(m.call_args.args[1]["dates"],"20261220-20261222")
+            sports("NHL",datetime(2026,12,21,7,tzinfo=timezone.utc),True)
+            self.assertEqual([c.args[1]["dates"] for c in m.call_args_list],["20261221","20261220"])
     def test_cache_filtering_and_failure_retention(self):
         with tempfile.TemporaryDirectory() as d:
             store=Store(d);cache=FeedCache(store)

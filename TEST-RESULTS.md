@@ -15,3 +15,9 @@ Prior v0.0.2: nine HTTP/storage tests passed; ingress preview source and read-on
 - 23 Python tests passed, including authenticated refresh, rate limiting, real background scheduler re-fetch of configured fixtures, provider diagnostics, compressed response handling, incomplete optional weather data, and bounded sports queries.
 - Node simulated DOM test passed, including measured viewport scaling, both section visibility, provider status and sync click. This is a geometry simulation, not a real-browser screenshot or validation on every device.
 - The actual provider failures on the remote Pi remain undiagnosed until the new Data connection panel or Supervisor/app logs show the underlying reason. External APIs, Docker and Home Assistant runtime were not tested here.
+
+## 0.1.2 ESPN single-date correction
+- User's real HA diagnostics showed weather/news fresh and all selected ESPN feeds HTTP 400.
+- Public third-party endpoint documentation and bug reports corroborate that the ESPN Site API rejects date ranges and accepts individual dates.
+- 25 local backend tests and Node frontend simulation passed, including strictly single-date request parameters, deduplication, daily cache reuse and invalidation, partial-day errors, overnight date handling, and the manual refresh scheduler.
+- Live ESPN connectivity/availability still requires verification on the actual Pi. Do not interpret an empty off-season scoreboard as a network failure.

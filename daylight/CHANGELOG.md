@@ -1,3 +1,8 @@
+# 0.1.2
+- Fix ESPN HTTP 400: request single calendar dates rather than unsupported date ranges.
+- Cache individual scoreboards; poll today's scoreboard (and yesterday's overnight), deduplicate event IDs and retain partial schedule results with a diagnostic.
+- Reset the in-memory scoreboard cache on manual sync.
+
 # 0.1.1
 - Full-window fit with news and sports both visible, including portrait. Rotate only entries.
 - Sync everything now in settings, per-provider connection diagnostics, retry on failure.
