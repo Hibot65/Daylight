@@ -12,3 +12,7 @@
 10. Updates require a reachable repository. Refresh the store, install the new version, and inspect Logs. Do not uninstall Daylight just to update.
 
 Weather calls send coordinates to Open-Meteo, city searches send the typed query, and all external sources see the host IP. Sports fetch league scoreboards, with team filtering done locally. No cloud account or paid API keys required. See the repository README and TEST-RESULTS.md for data limitations and tests.
+
+## New in 0.2.0
+
+Choose popular or custom comma-separated stock symbols (empty hides the tile). Shabbat times follow the searched weather city; set local candle lighting and Havdalah conventions. Add one flight, optionally use free route lookup, and enter scheduled departure and arrival with airport-local timezones. Live sightings are opt-in and are not airline-confirmed status. The displayed itinerary is visible to trusted LAN viewers; route lookup and tracking send public flight identifiers to external providers. See README for expiry behavior and limitations. Current weather and forecast alternate in one tile; news advances vertically.

@@ -1,5 +1,6 @@
 """Daylight: independent read-only display and trusted HA ingress listeners."""
 import hmac
+import re
 import json
 import logging
 import math
@@ -16,6 +17,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from catalog import TEAMS, BY_KEY
 from feeds import FeedCache, NEWS, geocode, explain_error
+from extensions import POPULAR, SYMBOL, FLIGHT, AIRPORT, CALLSIGN, route_lookup, window
 
 WEB = Path(__file__).resolve().parent / "web"
 SUPERVISOR_IP = "172.30.32.2"
@@ -24,7 +26,8 @@ LEGACY_DEFAULTS = {"city": "New York", "timezone": "America/New_York",
 DEFAULT_LOCATION = {"name":"New York, United States","latitude":40.7143,"longitude":-74.006,
                     "timezone":"America/New_York"}
 DEFAULTS = {**LEGACY_DEFAULTS, "location":DEFAULT_LOCATION, "units":"F",
-            "layout":"adaptive", "news_regions":["US","Israel","World"], "teams":[]}
+            "layout":"adaptive", "news_regions":["US","Israel","World"], "teams":[], "stocks":POPULAR, "flight":None, "shabbat_enabled":True,
+            "candle_minutes":"auto", "havdalah_rule":"nightfall"}
 ASSETS = {"style.css": "text/css; charset=utf-8",
           "display.js": "text/javascript; charset=utf-8",
           "settings.js": "text/javascript; charset=utf-8"}
@@ -78,6 +81,27 @@ def validate(value):
         if not isinstance(items,list) or len(items)>len(allowed) or any(not isinstance(item,str) or item not in allowed for item in items):
             raise ValueError("Invalid "+key+".")
         if len(set(items))!=len(items): raise ValueError("Duplicate "+key+".")
+    stocks=value["stocks"]
+    if not isinstance(stocks,list) or len(stocks)>20 or any(not isinstance(x,str) or not SYMBOL.fullmatch(x) for x in stocks) or len(set(stocks))!=len(stocks):
+        raise ValueError("Enter up to 20 unique stock symbols.")
+    if type(value["shabbat_enabled"]) is not bool or value["candle_minutes"] not in ("auto","18","20","30","40") or value["havdalah_rule"] not in ("nightfall","42","50","72"):
+        raise ValueError("Invalid Shabbat settings.")
+    f=value["flight"]
+    if f is not None:
+        required={"number","origin","destination","departure","arrival","departure_zone","arrival_zone","tracking","callsign","destination_lat","destination_lon"}
+        if not isinstance(f,dict) or set(f)!=required: raise ValueError("Invalid flight.")
+        for key,pattern in (("number",FLIGHT),("origin",AIRPORT),("destination",AIRPORT)):
+            if not isinstance(f[key],str) or not pattern.fullmatch(f[key]): raise ValueError("Check flight number and airport codes.")
+        if type(f["tracking"]) is not bool or not isinstance(f["callsign"],str) or (f["callsign"] and not CALLSIGN.fullmatch(f["callsign"])) or (f["tracking"] and not f["callsign"]):
+            raise ValueError("Live tracking requires an operating callsign.")
+        for key in ("departure_zone","arrival_zone"): valid_timezone(f[key])
+        for key,limit in (("destination_lat",90),("destination_lon",180)):
+            n=f[key]
+            if n is not None and (type(n) not in (int,float) or not math.isfinite(n) or abs(n)>limit): raise ValueError("Invalid airport coordinates.")
+        if (f["destination_lat"] is None)!=(f["destination_lon"] is None): raise ValueError("Incomplete airport coordinates.")
+        try: dep,arr=window(f)
+        except (TypeError,ValueError,OverflowError) as exc: raise ValueError("Enter valid scheduled departure and arrival times.") from exc
+        if not 0<arr-dep<=48*3600: raise ValueError("Arrival must be after departure (within 48 hours).")
     return {**value,"city":city,"timezone":tz}
 
 
@@ -115,7 +139,7 @@ class Server(ThreadingHTTPServer):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "Daylight/0.1.2"
+    server_version = "Daylight/0.2.0"
     sys_version = ""
 
     def setup(self):
@@ -221,7 +245,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorized():
             return
         path=urlsplit(self.path).path
-        if self.server.mode != "ingress" or path not in ("/api/settings","/api/refresh"):
+        if self.server.mode != "ingress" or path not in ("/api/settings","/api/refresh","/api/flight-route"):
             return self.send(404, "Not found")
         supplied = self.headers.get("X-Daylight-CSRF", "")
         if not hmac.compare_digest(supplied.encode(), self.server.csrf.encode()):
@@ -234,6 +258,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(413, {"error": "Request too large or empty."})
             raw = self.rfile.read(length)
             value = json.loads(raw)
+            if path=="/api/flight-route":
+                number=value.get("number") if isinstance(value,dict) else None
+                if not isinstance(number,str) or not FLIGHT.fullmatch(number): return self.json(400,{"error":"Enter a flight number, e.g. LY001."})
+                try: return self.json(200,route_lookup(number))
+                except Exception as exc: return self.json(503,{"error":"Route lookup: "+explain_error(exc)})
             if path=="/api/refresh":
                 if value!={}: return self.json(400,{"error":"Expected an empty object."})
                 if not self.server.feeds.refresh():
@@ -261,7 +290,7 @@ def main():
         thread.start()
     worker=threading.Thread(target=feeds.run,args=(stop,),daemon=True)
     worker.start()
-    LOG.info("Daylight 0.1.2 ready: display 8085, HA ingress 8099")
+    LOG.info("Daylight 0.2.0 ready: display 8085, HA ingress 8099")
     try:
         while not stop.wait(1):
             if not all(t.is_alive() for t in threads):

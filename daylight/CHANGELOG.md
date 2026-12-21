@@ -1,3 +1,10 @@
+# 0.2.0
+- Add rotating market quotes with popular default symbols and editable watchlist.
+- Add Hebcal Shabbat candle lighting, Havdalah and parasha for the selected city, with editable minhag options.
+- Add scheduled flight tile with optional free route lookup and ADS-B sightings. No paid API or account; scheduled times are manual, arrivals inferred rather than confirmed.
+- Combine current weather and forecast into an alternating tile; vertical headline transitions.
+- Preserve existing preferences and sync diagnostics.
+
 # 0.1.2
 - Fix ESPN HTTP 400: request single calendar dates rather than unsupported date ranges.
 - Cache individual scoreboards; poll today's scoreboard (and yesterday's overnight), deduplicate event IDs and retain partial schedule results with a diagnostic.

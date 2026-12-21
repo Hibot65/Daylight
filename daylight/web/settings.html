@@ -32,6 +32,31 @@
       <div id="followed-teams" class="chips" aria-label="Selected teams"></div>
       <small>All followed teams are saved locally.</small>
     </fieldset>
+    <fieldset><legend>Markets</legend>
+      <label for="stocks">Stock symbols (comma separated)</label><input id="stocks" placeholder="SPY, QQQ, AAPL, NVDA" maxlength="320" autocomplete="off">
+      <button type="button" class="secondary" id="reset-stocks">Use popular stocks</button>
+      <small>Clear the list to hide markets. Quotes may be delayed; Yahoo's unofficial interface can become unavailable.</small>
+    </fieldset>
+    <fieldset><legend>Shabbat zmanim</legend>
+      <label><input type="checkbox" id="shabbat_enabled"> Show Shabbat times for the selected weather city</label>
+      <label for="candle_minutes">Candle lighting before sunset</label><select id="candle_minutes"><option value="auto">Local default</option><option value="18">18 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option><option value="40">40 minutes</option></select>
+      <label for="havdalah_rule">Shabbat ends</label><select id="havdalah_rule"><option value="nightfall">Nightfall (8.5°)</option><option value="42">42 minutes after sunset</option><option value="50">50 minutes after sunset</option><option value="72">72 minutes after sunset</option></select>
+      <small>Times are from Hebcal and approximate. Follow your local minhag.</small>
+    </fieldset>
+    <fieldset><legend>On the Horizon · flight</legend>
+      <label for="flight-number">Flight number</label><input id="flight-number" placeholder="e.g. LY001" maxlength="9" autocomplete="off">
+      <button type="button" id="flight-lookup" class="secondary">Look up route (free)</button><p id="flight-message" class="muted" role="status"></p>
+      <label for="flight-origin">Departure airport</label><input id="flight-origin" placeholder="TLV" maxlength="4">
+      <label for="flight-destination">Arrival airport</label><input id="flight-destination" placeholder="JFK" maxlength="4">
+      <label for="flight-departure">Scheduled departure (airport local time)</label><input id="flight-departure" type="datetime-local">
+      <label for="flight-departure-zone">Departure timezone</label><input id="flight-departure-zone" list="zones" maxlength="80" placeholder="Asia/Jerusalem">
+      <label for="flight-arrival">Scheduled arrival (airport local time)</label><input id="flight-arrival" type="datetime-local">
+      <label for="flight-arrival-zone">Arrival timezone</label><input id="flight-arrival-zone" list="zones" maxlength="80" placeholder="America/New_York">
+      <label for="flight-callsign">Operating callsign (optional, e.g. ELY001)</label><input id="flight-callsign" maxlength="10">
+      <label><input type="checkbox" id="flight-tracking"> Enable optional live aircraft sightings</label>
+      <small>Route lookup sends the flight number to ADSBdb. Live sightings send the callsign to adsb.lol, never your name or booking details. Schedule times are entered manually and remain local. No account or key. The tile is visible on the LAN display; it expires after a destination ground sighting or 12 hours after scheduled arrival. Sightings aren't confirmed airline status.</small>
+      <button type="button" class="secondary" id="clear-flight">Remove flight</button>
+    </fieldset>
     <button id="save" disabled type="submit">Save settings</button><p id="status" role="status" aria-live="polite">Loading settings…</p>
   </form>
   <section class="sync-panel" aria-labelledby="sync-heading">
@@ -40,5 +65,5 @@
     <p id="sync-message" role="status" aria-live="polite" class="muted">Sync uses your last saved settings.</p>
     <div id="provider-status" class="provider-status" aria-live="polite"></div>
   </section>
-  <footer>Changes reach connected displays within 15 seconds. Weather and news are refreshed every 10 minutes; sports every minute.</footer>
+  <footer>Changes reach connected displays within 15 seconds. Weather and news are refreshed every 10 minutes; sports every minute; markets every 15 minutes; aircraft sightings every five minutes when enabled.</footer>
 </main></body></html>

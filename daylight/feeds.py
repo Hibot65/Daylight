@@ -20,6 +20,7 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 from xml.etree import ElementTree as ET
 from catalog import team_key
+from extensions import shabbat_friday, shabbat, stock, flight_active, flight_key, track, window
 
 LOG = logging.getLogger("daylight.feeds")
 LEAGUES = {"NBA":"basketball/nba","NFL":"football/nfl","MLB":"baseball/mlb","NHL":"hockey/nhl"}
@@ -35,7 +36,7 @@ MAX_BYTES = 8 * 1024 * 1024
 
 def request(url, params=None, is_json=True):
     if params: url += "?" + urlencode(params)
-    req = Request(url, headers={"User-Agent":"Daylight/0.1.2 (personal home dashboard)",
+    req = Request(url, headers={"User-Agent":"Daylight/0.2.0 (personal home dashboard)",
                                "Accept":"application/json" if is_json else "application/rss+xml, application/xml, text/xml", "Accept-Encoding":"gzip"})
     with urlopen(req, timeout=15) as response:
         if not response.geturl().startswith("https://"):
@@ -282,6 +283,14 @@ class FeedCache:
     def weather_key(p):
         l=p.get("location")
         return None if not l else "weather:"+json.dumps([l["latitude"],l["longitude"],l["timezone"],l["name"],p["units"]],separators=(",",":"))
+    @staticmethod
+    def shabbat_job(p, now):
+        l=p.get("location")
+        if not l or not p.get("shabbat_enabled"): return None
+        friday=shabbat_friday(l,now)
+        args=(l,p["candle_minutes"],p["havdalah_rule"],friday)
+        key="shabbat:"+json.dumps([l,p["candle_minutes"],p["havdalah_rule"],str(friday)],sort_keys=True)
+        return key,21600,shabbat,args
     def jobs(self,p):
         key=self.weather_key(p)
         if key: yield key,600,weather,(p["location"],p["units"])
@@ -292,6 +301,14 @@ class FeedCache:
             yield "sports-live:"+league,60,sports,(league,None,True,self.sports_days)
         for league in leagues:
             yield "sports:"+league,600,sports,(league,None,False,self.sports_days)
+        job=self.shabbat_job(p,time.time())
+        if job: yield job
+        for symbol in p.get("stocks",[]): yield "stock:"+symbol,900,stock,(symbol,)
+        f=p.get("flight"); now=time.time()
+        if flight_active(f,now) and f["tracking"] and window(f)[0]-3600<=now:
+            key=flight_key(f)
+            prior=self.get(key,300)["data"] or {}
+            if prior.get("status")!="ground_near_destination": yield key,300,track,(f,)
     def work(self,key,fn,args):
         try:
             result=fn(*args)
@@ -340,7 +357,7 @@ class FeedCache:
         if not p["teams"]: results.append({"name":"Sports","status":"configure","error":None,"updated":None})
         for key,interval,_,_ in self.jobs(p):
             prefix=key.split(":")[0]
-            label={"weather":"Weather","news":"News · "+key.split(":")[-1],"sports":"Schedule · "+key.split(":")[-1],"sports-live":"Live scores · "+key.split(":")[-1]}[prefix]
+            label={"weather":"Weather","shabbat":"Shabbat · Hebcal","stock":"Market · "+key.split(":")[-1],"flight":"Flight · ADS-B","news":"News · "+key.split(":")[-1],"sports":"Schedule · "+key.split(":")[-1],"sports-live":"Live scores · "+key.split(":")[-1]}[prefix]
             entry=self.get(key,interval)
             pending=self.pending.get(key)
             results.append({"name":label,**{k:entry.get(k) for k in ("status","error","updated")},
@@ -394,5 +411,15 @@ class FeedCache:
         live=sorted([g for g in games if g["state"]=="in" and now-86400<g["start"]<=now+300],key=lambda g:g["start"])
         upcoming=sorted([g for g in games if g["state"]=="pre" and now<=g["start"]<=now+7*86400],key=lambda g:g["start"])
         recent=sorted([{**g,"recap":summarize_game(g)} for g in games if g["final"] and g["state"]=="post" and now-7*86400<=g["start"]<=now],key=lambda g:g["start"],reverse=True)
-        return {"weather":w,"news":{"items":headlines,"sections":sections},
+        job=self.shabbat_job(p,now)
+        zmanim=self.get(job[0],job[1]) if job else None
+        stocks=[{"symbol":sym,**self.get("stock:"+sym,900)} for sym in p.get("stocks",[])]
+        f=p.get("flight"); flight=None
+        if flight_active(f,now):
+            dep,arr=window(f)
+            entry=self.get(flight_key(f),300) if f["tracking"] else None
+            if not entry or (entry["data"] or {}).get("status")!="ground_near_destination":
+                flight={k:f[k] for k in ("number","origin","destination","departure","arrival","departure_zone","arrival_zone")}
+                flight.update({"scheduled_departure":dep,"scheduled_arrival":arr,"tracking":entry})
+        return {"shabbat":zmanim,"stocks":stocks,"flight":flight,"weather":w,"news":{"items":headlines,"sections":sections},
                 "sports":{"live":live,"upcoming":upcoming,"recent":recent,"leagues":leagues}}

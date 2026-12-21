@@ -1,7 +1,7 @@
 "use strict";
 const get=id=>document.getElementById(id);
 let preferences=null,clockFormat,dateFormat,zoneFormat;
-let page=0,lastAlertTime=0,compact=false,shortScreen=false;
+let weatherPage=0,newsPage=0,newsSignature="",page=0,lastAlertTime=0,compact=false,shortScreen=false;
 function layoutState(){
   const layout=preferences?.layout||"adaptive";
   compact=window.innerWidth<650||(layout==="portrait")||(layout==="adaptive"&&window.innerWidth<900&&window.innerHeight>window.innerWidth);
@@ -79,6 +79,9 @@ function sectionsStatus(entries){
 function renderWeather(){
   const w=preferences.weather||{},data=w.data,forecast=get("forecast"),details=get("weather-details");
   forecast.replaceChildren();details.replaceChildren();
+  const showingForecast=Boolean(data&&weatherPage%2);
+  forecast.hidden=!showingForecast;get("weather-current").hidden=showingForecast;
+  get("weather-page").textContent=showingForecast?"Five-day forecast · "+data.location:"Current weather";
   if(!data){
     get("weather-temp").textContent="—";get("weather-icon").textContent="";get("weather-location").textContent="";
     get("weather-condition").textContent=w.status==="configure"?"Set a weather city in settings":w.status==="unavailable"?"Weather unavailable · see settings":"Fetching weather…";
@@ -104,10 +107,15 @@ function slicePage(items,size){
 }
 function renderNews(){
   const n=preferences.news||{items:[],sections:[]},target=get("headlines");
-  target.replaceChildren(); get("news-status").textContent=sectionsStatus(n.sections);
+  get("news-status").textContent=sectionsStatus(n.sections);
+  const signature=JSON.stringify([n.items,newsPage,compact,shortScreen]);
+  if(signature===newsSignature)return;
+  newsSignature=signature;target.replaceChildren();
   if(!n.items.length){target.append(element("p",n.sections.length?"No current headlines available.":"Choose news regions in settings.","muted empty"));return;}
-  for(const item of slicePage(n.items,compact?1:shortScreen?2:3)){
-    const entry=element("article",undefined,"headline");
+  const count=1;
+  for(let i=0;i<count;i++){
+    const item=n.items[(newsPage+i)%n.items.length];
+    const entry=element("article",undefined,"headline news-slide");
     entry.append(element("div",item.region+" · "+item.source,"source"),element("h3",item.title),element("p",item.summary,"summary"));target.append(entry);
   }
 }
@@ -156,7 +164,51 @@ function renderAlerts(){
     alert.append(element("div",g.teams[0].name+" at "+g.teams[1].name+" · starts in "+m+" min","alert-item"));
   }
 }
-function renderData(){if(!preferences)return;renderWeather();renderNews();renderSports();renderAlerts();fitViewport();}
+function formatFlightTime(value,zone){
+  return new Intl.DateTimeFormat("en-US",{timeZone:zone,month:"short",day:"numeric",hour:"numeric",minute:"2-digit",hourCycle:preferences.hour_format==="24"?"h23":"h12",timeZoneName:"short"}).format(new Date(value*1000));
+}
+function renderExtras(){
+  const z=preferences.shabbat, panel=get("shabbat-panel"), target=get("shabbat-content");
+  panel.hidden=!z;target.replaceChildren();
+  if(z){
+    const d=z.data;
+    if(d){
+      if(d.parasha)target.append(element("strong",d.parasha,"ambient-title"));
+      target.append(element("div","Fri · Candle lighting "+localWallTime(d.candle)+"   |   Sat · Havdalah "+localWallTime(d.havdalah),"ambient-times"));
+      target.append(element("small",d.location+" · "+d.candle_minutes+" min before sunset · "+(d.havdalah_rule==="nightfall"?"8.5° nightfall":d.havdalah_rule+" min after sunset")+(z.status==="stale"?" · Last known":""),"muted"));
+    }else target.append(element("p",z.status==="unavailable"?"Shabbat times unavailable":"Loading Shabbat times…","muted empty"));
+  }
+  const f=preferences.flight,fp=get("flight-panel"),ft=get("flight-content");
+  fp.hidden=!f;ft.replaceChildren();
+  if(f){
+    ft.append(element("strong",f.number+" · "+f.origin+" → "+f.destination,"ambient-title"));
+    ft.append(element("div","Dep. "+formatFlightTime(f.scheduled_departure,f.departure_zone)+" · Arr. "+formatFlightTime(f.scheduled_arrival,f.arrival_zone),"ambient-times"));
+    const t=f.tracking;
+    let label="Scheduled times · not live";
+    if(t?.status==="fresh"){
+      const d=t.data;
+      if(d?.status==="airborne")label="Aircraft sighting · "+Math.round(d.altitude).toLocaleString()+" ft";
+      else if(d?.status==="ground")label="Aircraft sighted on ground";
+      else label="No recent aircraft sighting · schedule only";
+    }else if(t)label="Live sighting unavailable · schedule only";
+    ft.append(element("small",label,"muted"));
+  }
+  const stocks=preferences.stocks||[],mp=get("market-panel"),mt=get("market-quotes");
+  mp.hidden=!stocks.length;mt.replaceChildren();
+  for(const entry of slicePage(stocks,compact?3:shortScreen?5:7)){
+    const card=element("div",undefined,"quote"),d=entry.data;
+    card.append(element("strong",entry.symbol));
+    if(d){
+      const price=new Intl.NumberFormat("en-US",{maximumFractionDigits:2,minimumFractionDigits:2}).format(d.price);
+      card.append(element("span",price+" "+d.currency,"quote-price"));
+      const ch=d.change;
+      card.append(element("span",Number.isFinite(ch)?(ch>=0?"+":"")+ch.toFixed(2)+"%":"—",Number.isFinite(ch)?(ch>=0?"gain":"loss"):"muted"));
+      card.append(element("small",new Intl.DateTimeFormat("en-US",{timeZone:preferences.timezone,month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}).format(new Date(d.timestamp*1000))+(entry.status==="stale"?" · Last known":""),"muted"));
+    }else card.append(element("span",entry.status==="unavailable"?"Unavailable":"Loading…","muted"));
+    mt.append(card);
+  }
+}
+function renderData(){if(!preferences)return;renderWeather();renderNews();renderSports();renderExtras();renderAlerts();fitViewport();}
 function apply(p){
   const zone={timeZone:p.timezone};
   clockFormat=new Intl.DateTimeFormat("en-US",{...zone,hour:"numeric",minute:"2-digit",hourCycle:p.hour_format==="24"?"h23":"h12"});
@@ -178,8 +230,10 @@ async function refresh(){
 }
 refresh();
 setInterval(tick,1000);
+setInterval(()=>{weatherPage++;if(preferences){renderWeather();fitViewport();}},12000);
+setInterval(()=>{newsPage++;if(preferences){renderNews();fitViewport();}},9000);
 setInterval(refresh,15000);
-setInterval(()=>{page++;if(preferences){layoutState();renderNews();renderSports();renderAlerts();fitViewport();}},25000);
+setInterval(()=>{page++;if(preferences){layoutState();renderNews();renderSports();renderExtras();renderAlerts();fitViewport();}},25000);
 window.addEventListener("resize",()=>{layoutState();if(preferences){renderNews();renderSports();renderAlerts();fitViewport();}});
 window.visualViewport?.addEventListener("resize",fitViewport);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){tick();refresh();}});

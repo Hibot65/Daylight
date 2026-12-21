@@ -21,3 +21,9 @@ Prior v0.0.2: nine HTTP/storage tests passed; ingress preview source and read-on
 - Public third-party endpoint documentation and bug reports corroborate that the ESPN Site API rejects date ranges and accepts individual dates.
 - 25 local backend tests and Node frontend simulation passed, including strictly single-date request parameters, deduplication, daily cache reuse and invalidation, partial-day errors, overnight date handling, and the manual refresh scheduler.
 - Live ESPN connectivity/availability still requires verification on the actual Pi. Do not interpret an empty off-season scoreboard as a network failure.
+
+## 0.2.0
+
+- 31 Python unittest cases pass, including preference migration, stock calculation, Hebcal location/conventions, route lookup and flight expiry with mocked provider data.
+- Node simulated frontend smoke test covers weather flip, news rotation, market/Shabbat/flight tiles, editable settings and existing features.
+- Added optional Chromium fixture test across five viewport sizes; unable to launch Chromium in this execution environment (installed launcher has no browser binary). Actual rendered layout, live provider responses and Home Assistant/Pi installation remain unverified.

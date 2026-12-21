@@ -15,12 +15,17 @@
       <span id="zone" class="muted zone"></span>
     </section>
     <section class="weather-panel" aria-label="Weather">
-      <div class="weather-main"><div><div id="weather-temp" class="weather-temp">—</div><div id="weather-condition">Waiting for weather</div><div id="weather-location" class="muted"></div></div><div id="weather-icon" class="weather-icon" aria-hidden="true"></div></div>
+      <div id="weather-page" class="source">Current weather</div><div id="weather-current"><div class="weather-main"><div><div id="weather-temp" class="weather-temp">—</div><div id="weather-condition">Waiting for weather</div><div id="weather-location" class="muted"></div></div><div id="weather-icon" class="weather-icon" aria-hidden="true"></div></div>
       <div id="weather-details" class="weather-details"></div>
-      <div id="weather-status" class="muted section-status">Loading forecast</div>
+      </div><div id="forecast" class="forecast" aria-label="Five-day forecast" hidden></div><div id="weather-status" class="muted section-status">Loading forecast</div>
     </section>
-    <section id="forecast" class="forecast" aria-label="Five-day forecast"></section>
+
   </header>
+  <div class="ambient-strip">
+    <section id="shabbat-panel" class="ambient-tile" hidden><div class="source">Shabbat · Hebcal</div><div id="shabbat-content"></div></section>
+    <section id="flight-panel" class="ambient-tile" hidden><div class="source">On the Horizon</div><div id="flight-content"></div></section>
+  </div>
+  <section id="market-panel" class="market-panel" hidden><div class="section-heading"><h2>Markets</h2><span class="muted section-status">Yahoo Finance · latest available, may be delayed</span></div><div id="market-quotes" class="market-quotes"></div></section>
   <aside id="alerts" class="alerts" hidden aria-label="Upcoming game alerts"></aside>
   <div class="dashboard-content">
     <section class="news-panel" aria-labelledby="news-heading">

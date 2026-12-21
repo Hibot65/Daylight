@@ -114,7 +114,7 @@ class FeedTests(unittest.TestCase):
             self.assertIsNone(data["days"][0]["sunset"])
     def test_refresh_scheduler(self):
         with tempfile.TemporaryDirectory() as d:
-            store=Store(d);store.save({**DEFAULTS,"teams":["NBA:NY"],"news_regions":["US"]})
+            store=Store(d);store.save({**DEFAULTS,"teams":["NBA:NY"],"news_regions":["US"],"stocks":[],"shabbat_enabled":False})
             cache=FeedCache(store);stop=threading.Event()
             with patch("feeds.weather",return_value={}) as w,patch("feeds.news",return_value=[]) as n,patch("feeds.sports",return_value=[]) as s:
                 thread=threading.Thread(target=cache.run,args=(stop,),daemon=True)

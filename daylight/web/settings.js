@@ -1,5 +1,5 @@
 "use strict";
-const fields=["city","timezone","theme","hour_format","units","layout"];
+const fields=["city","timezone","theme","hour_format","units","layout","candle_minutes","havdalah_rule"];
 const get=id=>document.getElementById(id);
 const form=get("preferences"), status=get("status"), save=get("save");
 let csrf="", weatherLocation=null, selected=[], catalog=[], locationTimer, searchSequence=0;
@@ -59,9 +59,45 @@ get("clear-location").addEventListener("click",()=>{weatherLocation=null;showLoc
 get("team-search").addEventListener("input",teamSearch);
 for(const id of ["team-search","location-search"])get(id).addEventListener("keydown",e=>{if(e.key==="Enter")e.preventDefault();});
 get("theme").addEventListener("change",()=>{document.documentElement.dataset.theme=get("theme").value;});
+const popular=["SPY","QQQ","AAPL","MSFT","NVDA","AMZN","GOOGL","TSLA","META"];
+const flightFields=["number","origin","destination","departure","arrival","departure_zone","arrival_zone","callsign"];
+const flightInput=k=>get("flight-"+k.replaceAll("_","-"));
+let destinationLat=null,destinationLon=null;
+function showFlight(f,timezone){
+  for(const k of flightFields)flightInput(k).value=f?.[k]||((k==="departure_zone"||k==="arrival_zone")?timezone:"");
+  get("flight-tracking").checked=Boolean(f?.tracking);
+  destinationLat=f?.destination_lat??null;destinationLon=f?.destination_lon??null;
+}
+get("reset-stocks").addEventListener("click",()=>{get("stocks").value=popular.join(", ");});
+get("clear-flight").addEventListener("click",()=>{showFlight(null,get("timezone").value);get("flight-message").textContent="Flight will be removed when saved.";});
+for(const k of ["number","destination","callsign"])flightInput(k).addEventListener("input",()=>{destinationLat=null;destinationLon=null;});
+get("flight-lookup").addEventListener("click",async()=>{
+  const btn=get("flight-lookup"),message=get("flight-message");
+  const number=flightInput("number").value.toUpperCase().replace(/\s/g,"");
+  if(!csrf||!number)return;
+  btn.disabled=true;message.textContent="Looking up route…";
+  try{
+    const r=await fetch("api/flight-route",{method:"POST",headers:{"Content-Type":"application/json","X-Daylight-CSRF":csrf},body:JSON.stringify({number})});
+    const data=await r.json();if(!r.ok)throw Error(data.error||"Flight not found.");
+    if(flightInput("number").value.toUpperCase().replace(/\s/g,"")!==number)return;
+    for(const k of ["origin","destination","callsign"])flightInput(k).value=data[k];
+    destinationLat=data.destination_lat;destinationLon=data.destination_lon;
+    message.textContent="Route found. Verify airports and enter scheduled times and timezones from your itinerary.";
+  }catch(e){message.textContent=e.message+" You can enter the route manually.";}
+  finally{btn.disabled=false;}
+});
+function flightValue(){
+  const f=Object.fromEntries(flightFields.map(k=>[k,flightInput(k).value.trim()]));
+  if(!f.number)return null;
+  for(const k of ["number","origin","destination","callsign"])f[k]=f[k].toUpperCase().replace(/\s/g,"");
+  return {...f,tracking:get("flight-tracking").checked,destination_lat:destinationLat,destination_lon:destinationLon};
+}
 function show(p){
   for(const key of fields)get(key).value=p[key];
   weatherLocation=p.location;selected=[...p.teams];
+  get("stocks").value=(p.stocks||popular).join(", ");
+  get("shabbat_enabled").checked=p.shabbat_enabled!==false;
+  showFlight(p.flight,p.timezone);
   for(const input of regionInputs())input.checked=p.news_regions.includes(input.value);
   document.documentElement.dataset.theme=p.theme;showLocation();renderTeams();
 }
@@ -79,7 +115,7 @@ form.addEventListener("submit",async e=>{
   try{
     const values=Object.fromEntries(fields.map(key=>[key,get(key).value]));
     new Intl.DateTimeFormat("en-US",{timeZone:values.timezone.trim()});
-    Object.assign(values,{location:weatherLocation,teams:selected,news_regions:regionInputs().filter(e=>e.checked).map(e=>e.value)});
+    Object.assign(values,{stocks:[...new Set(get("stocks").value.toUpperCase().split(/[ ,;]+/).filter(Boolean))],flight:flightValue(),shabbat_enabled:get("shabbat_enabled").checked,location:weatherLocation,teams:selected,news_regions:regionInputs().filter(e=>e.checked).map(e=>e.value)});
     const r=await fetch("api/settings",{method:"POST",headers:{"Content-Type":"application/json","X-Daylight-CSRF":csrf},body:JSON.stringify(values)});
     const data=await r.json();if(!r.ok)throw Error(data.error||"Save failed.");
     show(data);status.textContent="Saved. Connected displays refresh within 15 seconds.";readStatus();
