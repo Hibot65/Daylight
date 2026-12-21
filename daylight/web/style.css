@@ -12,6 +12,25 @@
 
 :root[data-compact=yes] .dashboard-content{grid-template-columns:minmax(0,1fr)}
 :root[data-compact=yes] .sports-panel{padding:0;border-left:0}
-:root[data-compact=yes][data-panel=news] .sports-panel,:root[data-compact=yes][data-panel=sports] .news-panel{display:none}
+
 @media(orientation:portrait) and (max-width:900px){:root[data-layout=adaptive] .masthead{grid-template-columns:minmax(0,1fr)}:root[data-layout=adaptive] .weather-panel{padding-left:0;border-left:0;border-top:1px solid var(--line);padding-top:.75rem}}
 @media(max-width:650px){.dashboard{gap:.55rem}.masthead{row-gap:.55rem}.clock-line{margin:.35rem 0}.clock-date{margin:.3rem 0}.weather-panel{padding-top:.45rem}.weather-details{margin-top:.4rem;gap:.25rem}.metric{gap:.15rem}.metric .muted{font-size:.65rem}.weather-temp{font-size:2.5rem}.forecast{padding:.35rem 0}.forecast-icon{font-size:1.2rem}.forecast-day{gap:.08rem}.forecast-day .muted{font-size:.68rem}.headline h3{font-size:1.1rem}.headline .summary{font-size:.8rem}.display-footer{font-size:.62rem}}
+
+/* Dedicated display: both content sections stay visible; JavaScript measures and fits the whole canvas. */
+body.display{position:fixed;inset:0;overflow:hidden}
+.display .dashboard{width:100%;max-width:none;min-height:100dvh;margin:0;transform-origin:top left;overflow-wrap:anywhere}
+.display .dashboard-content{flex:1 0 auto;min-width:0}
+.display .sports-panel,.display .news-panel{min-width:0}
+:root[data-compact=yes] .display .dashboard{gap:.45rem;padding:.65rem}
+:root[data-compact=yes] .display .dashboard-content{gap:.5rem}
+:root[data-compact=yes] .display .section-heading{margin-bottom:.2rem;padding-bottom:.2rem}
+:root[data-compact=yes] .display .headline{padding:.3rem 0}
+:root[data-compact=yes] .display .headline h3{margin:.2rem 0}
+:root[data-compact=yes] .display .subheading{margin:.3rem 0 .15rem}
+:root[data-compact=yes] .display .game{padding:.25rem .4rem;margin:.15rem 0}
+:root[data-compact=yes] .display .empty{margin:.15rem 0}
+.sync-panel{border:1px solid var(--line);border-radius:12px;padding:1rem;margin:1rem 0}
+.sync-panel h2{font:400 1.2rem Georgia,serif;color:var(--accent);margin:0 0 .6rem}
+#sync-all{width:100%}
+.provider-row{display:flex;flex-wrap:wrap;gap:.3rem .6rem;align-items:baseline;justify-content:space-between;border-top:1px solid var(--line);padding:.5rem 0;font-size:.85rem}
+.provider-row small{flex-basis:100%}

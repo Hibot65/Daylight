@@ -8,9 +8,9 @@ const game={id:"1",league:"NBA",start:now+900,state:"pre",detail:"Scheduled",tea
 const feed={weather:{status:"fresh",data:{location:"New York",units:"F",current:{temperature_2m:42,weather_code:2,wind_speed_10m:10,relative_humidity_2m:60,is_day:1},days:Array.from({length:5},(_,i)=>({time:"2026-12-"+(21+i),weather_code:0,temperature_2m_max:45,temperature_2m_min:32,sunrise:"2026-12-21T07:30",sunset:"2026-12-21T16:30"}))}},news:{sections:[{status:"fresh"}],items:[{region:"US",source:"BBC News",title:"Test headline",summary:"Test factual summary."}]},sports:{leagues:[{league:"NBA",status:"fresh"}],live:[],upcoming:[game],recent:[{...game,start:now-86400,state:"post",recap:"Knicks beat Celtics by 8 points."}]}};
 const catalog=[{key:"NBA:NY",name:"New York Knicks",abbr:"NY",league:"NBA"},{key:"NBA:BOS",name:"Boston Celtics",abbr:"BOS",league:"NBA"}];
 class Fake {
-  constructor(){this.textContent="";this.value="";this.disabled=true;this.children=[];this.dataset={};}
+  constructor(){this.textContent="";this.value="";this.disabled=true;this.children=[];this.dataset={};this.style={};this.scrollHeight=1000;}
   addEventListener(n,fn){this[n]=fn;}replaceChildren(...items){this.children=items;}append(...items){this.children.push(...items);}
-  focus(){}setAttribute(){}
+  focus(){}setAttribute(){}getBoundingClientRect(){return{height:this.scrollHeight};}
 }
 function context(mode){
   const elements=new Map(),intervals=[],regions=["US","Israel","World","Business","Technology"].map(value=>Object.assign(new Fake(),{value}));
@@ -20,19 +20,24 @@ function context(mode){
   const fetch=async(url,options={})=>{
     if(offline)throw Error("offline");
     if(mode==="display"){assert.equal(url,"api/display");return{ok:true,json:async()=>({...stored,...feed})};}
+    if(url==="api/status")return{ok:true,json:async()=>[{name:"Weather",status:"unavailable",error:"DNS lookup failed"}]};
+    if(url==="api/refresh"){assert.equal(options.headers["X-Daylight-CSRF"],"test-token");assert.equal(options.body,"{}");return{ok:true,json:async()=>({status:"queued"})};}
     if(url==="api/teams")return{ok:true,json:async()=>catalog};
     if(url.startsWith("api/locations"))return{ok:true,json:async()=>[defaults.location]};
     assert.equal(url,"api/settings");
     if(options.method==="POST"){assert.equal(options.headers["X-Daylight-CSRF"],"test-token");stored=JSON.parse(options.body);return{ok:true,json:async()=>stored};}
     return{ok:true,json:async()=>({preferences:stored,csrf:"test-token"})};
   };
-  const sandbox={document,window:{innerWidth:1280,innerHeight:720,addEventListener(){}},fetch,Intl,Date,AbortController,setTimeout,clearTimeout,setInterval:(fn,ms)=>intervals.push({fn,ms})};
+  const sandbox={document,window:{innerWidth:1280,innerHeight:720,addEventListener(){}},fetch,Intl,Date,AbortController,setTimeout:(fn,ms)=>{if(ms===15000){fn();return 0;}return setTimeout(fn,ms);},clearTimeout,setInterval:(fn,ms)=>intervals.push({fn,ms})};
   vm.createContext(sandbox);vm.runInContext(fs.readFileSync(path.join(__dirname,"../daylight/web",mode+".js"),"utf8"),sandbox);
   return{get,document,intervals,offline:()=>{offline=true}};
 }
 const drain=()=>new Promise(resolve=>setImmediate(resolve));
 (async()=>{
   const display=context("display");await drain();
+  assert.equal(display.document.documentElement.dataset.panel,"both");
+  const canvas=display.get("dashboard"),scale=Number(canvas.style.transform.match(/scale\(([^)]+)\)/)[1]);
+  assert.ok(scale<1 && scale*canvas.scrollHeight<=720);
   assert.match(display.get("clock").textContent,/^\d{1,2}:\d{2}$/);
   assert.equal(display.get("weather-temp").textContent,"42°F");
   assert.equal(display.get("forecast").children.length,5);
@@ -40,6 +45,9 @@ const drain=()=>new Promise(resolve=>setImmediate(resolve));
   assert.equal(display.get("alerts").hidden,false);
   assert.match(display.get("alerts").children[0].textContent,/starts in 15 min/);
   const settings=context("settings");await drain();assert.equal(settings.get("save").disabled,false);
+  assert.equal(settings.get("sync-all").disabled,false);
+  assert.match(settings.get("provider-status").children[0].children[1].textContent,/DNS lookup failed/);
+  await settings.get("sync-all").click();assert.match(settings.get("sync-message").textContent,/queued/);
   settings.get("team-search").value="ny knicks";settings.get("team-search").input();
   assert.equal(settings.get("team-results").children.length,1);
   settings.get("team-results").children[0].click();

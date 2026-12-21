@@ -7,7 +7,35 @@ function layoutState(){
   compact=window.innerWidth<650||(layout==="portrait")||(layout==="adaptive"&&window.innerWidth<900&&window.innerHeight>window.innerWidth);
   shortScreen=window.innerHeight<780;
   document.documentElement.dataset.compact=compact?"yes":"no";
-  document.documentElement.dataset.panel=compact?(page%2?"sports":"news"):"both";
+  document.documentElement.dataset.panel="both";
+}
+// Fit the complete dashboard, without scrolling or hiding sections. Larger
+// intrinsic width at smaller scales allows text to reflow before scaling.
+function fitViewport(){
+  const canvas=get("dashboard");
+  if(!canvas?.style||!canvas.getBoundingClientRect)return;
+  const w=Math.max(1,Math.floor(Math.min(window.innerWidth,window.visualViewport?.width||window.innerWidth)));
+  const h=Math.max(1,Math.floor(Math.min(window.innerHeight,window.visualViewport?.height||window.innerHeight)));
+  canvas.style.transform="none";
+  const measure=scale=>{
+    canvas.style.width=(w/scale)+"px";
+    // scrollHeight includes overflow that would otherwise be clipped.
+    const height=Math.max(canvas.scrollHeight,canvas.getBoundingClientRect().height);
+    return height*scale;
+  };
+  let scale=1;
+  if(measure(1)>h){
+    let lo=.05,hi=1;
+    for(let i=0;i<12;i++){
+      const mid=(lo+hi)/2;
+      if(measure(mid)<=h-1)lo=mid;else hi=mid;
+    }
+    scale=lo;
+    const measured=measure(scale);
+    if(measured>h)scale*=h/measured;
+  }
+  // Keep the final measured width; do not reflow again after the last fit test.
+  canvas.style.transform="scale("+scale+")";
 }
 function element(tag,text,cls){
   const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;
@@ -20,7 +48,7 @@ function tick(){
   get("period").textContent=part("dayPeriod");
   get("date").textContent=dateFormat.format(now);
   get("zone").textContent=zoneFormat.formatToParts(now).find(p=>p.type==="timeZoneName")?.value||preferences.timezone;
-  if(Date.now()-lastAlertTime>10000){renderAlerts();lastAlertTime=Date.now();}
+  if(Date.now()-lastAlertTime>10000){renderAlerts();fitViewport();lastAlertTime=Date.now();}
 }
 function weatherInfo(code,night=false){
   if(code===null||code===undefined)return ["—","Conditions unavailable"];
@@ -41,7 +69,7 @@ function localWallTime(value){
   const m=String(value||"").match(/T(\d\d):(\d\d)/);if(!m)return "—";
   const h=Number(m[1]);return preferences.hour_format==="24"?m[1]+":"+m[2]:(h%12||12)+":"+m[2]+" "+(h>=12?"PM":"AM");
 }
-function weatherDate(day){return new Intl.DateTimeFormat("en-US",{weekday:"short",timeZone:"UTC"}).format(new Date(day+"T12:00:00Z"));}
+function weatherDate(day){const d=new Date(day+"T12:00:00Z");return Number.isFinite(d.getTime())?new Intl.DateTimeFormat("en-US",{weekday:"short",timeZone:"UTC"}).format(d):"—";}
 function metric(label,value){const item=element("div",undefined,"metric");item.append(element("span",label,"muted"),element("strong",value));return item;}
 function sectionsStatus(entries){
   if(!entries.length)return "";
@@ -53,8 +81,8 @@ function renderWeather(){
   forecast.replaceChildren();details.replaceChildren();
   if(!data){
     get("weather-temp").textContent="—";get("weather-icon").textContent="";get("weather-location").textContent="";
-    get("weather-condition").textContent=w.status==="configure"?"Set a weather city in settings":w.status==="unavailable"?"Weather unavailable":"Fetching weather…";
-    get("weather-status").textContent="";return;
+    get("weather-condition").textContent=w.status==="configure"?"Set a weather city in settings":w.status==="unavailable"?"Weather unavailable · see settings":"Fetching weather…";
+    get("weather-status").textContent=w.error||"";return;
   }
   const current=data.current, today=data.days[0], [icon,condition]=weatherInfo(current.weather_code,current.is_day===0);
   get("weather-temp").textContent=temperature(current.temperature_2m)+(Number.isFinite(current.temperature_2m)?data.units:"");
@@ -71,14 +99,14 @@ function renderWeather(){
 }
 function slicePage(items,size){
   if(items.length<=size)return items;
-  const count=Math.ceil(items.length/size),start=((compact?Math.floor(page/2):page)%count)*size;
+  const count=Math.ceil(items.length/size),start=(page%count)*size;
   return items.slice(start,start+size);
 }
 function renderNews(){
   const n=preferences.news||{items:[],sections:[]},target=get("headlines");
   target.replaceChildren(); get("news-status").textContent=sectionsStatus(n.sections);
   if(!n.items.length){target.append(element("p",n.sections.length?"No current headlines available.":"Choose news regions in settings.","muted empty"));return;}
-  for(const item of slicePage(n.items,shortScreen?2:3)){
+  for(const item of slicePage(n.items,compact?1:shortScreen?2:3)){
     const entry=element("article",undefined,"headline");
     entry.append(element("div",item.region+" · "+item.source,"source"),element("h3",item.title),element("p",item.summary,"summary"));target.append(entry);
   }
@@ -106,13 +134,15 @@ function renderGroup(id,title,games,type,size,empty){
 function renderSports(){
   const s=preferences.sports||{live:[],upcoming:[],recent:[],leagues:[]};
   get("sports-status").textContent=sectionsStatus(s.leagues);
+  if(s.leagues.some(l=>l.schedule_status==="unavailable"||l.schedule_status==="stale"))
+    get("sports-status").textContent="Schedule may be incomplete · see settings";
   if(!s.leagues.length){
     get("sports-live").replaceChildren(element("p","Follow your teams in settings to see live games and results.","muted empty"));
     get("sports-upcoming").replaceChildren();get("sports-recent").replaceChildren();return;
   }
-  renderGroup("sports-live","Live",s.live,"live",shortScreen?1:2,"No live games");
-  renderGroup("sports-upcoming","On the schedule",s.upcoming,"upcoming",shortScreen?1:2,"No upcoming games in the next 7 days");
-  renderGroup("sports-recent","Last 7 days",s.recent,"recent",shortScreen?1:2,"No final scores in the last 7 days");
+  renderGroup("sports-live","Live",s.live,"live",compact||shortScreen?1:2,s.leagues.every(l=>l.status==="fresh")?"No live games":"Waiting for live scores");
+  renderGroup("sports-upcoming","On the schedule",s.upcoming,"upcoming",compact||shortScreen?1:2,s.leagues.every(l=>!l.schedule_status||l.schedule_status==="fresh")?"No upcoming games in the next 7 days":"Waiting for schedule data");
+  renderGroup("sports-recent","Last 7 days",s.recent,"recent",compact||shortScreen?1:2,s.leagues.every(l=>!l.schedule_status||l.schedule_status==="fresh")?"No final scores in the last 7 days":"Waiting for results");
 }
 function renderAlerts(){
   const alert=get("alerts"),s=preferences?.sports;alert.replaceChildren();
@@ -121,12 +151,12 @@ function renderAlerts(){
   const fresh=new Set(s.leagues.filter(l=>l.status==="fresh").map(l=>l.league));
   const soon=s.upcoming.filter(g=>fresh.has(g.league)&&g.start>=now&&g.start-now<=1800);
   alert.hidden=!soon.length;
-  for(const g of soon){
+  for(const g of slicePage(soon,compact?1:2)){
     const m=Math.max(1,Math.ceil((g.start-now)/60));
     alert.append(element("div",g.teams[0].name+" at "+g.teams[1].name+" · starts in "+m+" min","alert-item"));
   }
 }
-function renderData(){if(!preferences)return;renderWeather();renderNews();renderSports();renderAlerts();}
+function renderData(){if(!preferences)return;renderWeather();renderNews();renderSports();renderAlerts();fitViewport();}
 function apply(p){
   const zone={timeZone:p.timezone};
   clockFormat=new Intl.DateTimeFormat("en-US",{...zone,hour:"numeric",minute:"2-digit",hourCycle:p.hour_format==="24"?"h23":"h12"});
@@ -142,13 +172,14 @@ async function refresh(){
   try{
     const response=await fetch("api/display",{cache:"no-store",signal:controller.signal});
     if(!response.ok)throw Error("Connection failed");
-    apply(await response.json()); get("connection").textContent="Daylight is connected";
-  }catch{get("connection").textContent=preferences?"Offline · showing last known information":"Waiting for server";}
+    apply(await response.json()); get("connection").textContent="Daylight is connected";fitViewport();
+  }catch{get("connection").textContent=preferences?"Offline · showing last known information":"Waiting for server";fitViewport();}
   finally{clearTimeout(timer);fetching=false;}
 }
 refresh();
 setInterval(tick,1000);
 setInterval(refresh,15000);
-setInterval(()=>{page++;if(preferences){layoutState();renderNews();renderSports();}},25000);
-window.addEventListener("resize",()=>{layoutState();if(preferences){renderNews();renderSports();}});
+setInterval(()=>{page++;if(preferences){layoutState();renderNews();renderSports();renderAlerts();fitViewport();}},25000);
+window.addEventListener("resize",()=>{layoutState();if(preferences){renderNews();renderSports();renderAlerts();fitViewport();}});
+window.visualViewport?.addEventListener("resize",fitViewport);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){tick();refresh();}});

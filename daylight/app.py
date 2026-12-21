@@ -15,7 +15,7 @@ from urllib.parse import urlsplit, parse_qs
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from catalog import TEAMS, BY_KEY
-from feeds import FeedCache, NEWS, geocode
+from feeds import FeedCache, NEWS, geocode, explain_error
 
 WEB = Path(__file__).resolve().parent / "web"
 SUPERVISOR_IP = "172.30.32.2"
@@ -115,7 +115,7 @@ class Server(ThreadingHTTPServer):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "Daylight/0.1.0"
+    server_version = "Daylight/0.1.1"
     sys_version = ""
 
     def setup(self):
@@ -199,14 +199,16 @@ class Handler(BaseHTTPRequestHandler):
                                            "csrf": self.server.csrf})
                 if path == "/api/teams":
                     return self.json(200, TEAMS)
+                if path == "/api/status":
+                    return self.json(200, self.server.feeds.diagnostics(self.server.store.read()))
                 if path == "/api/locations":
                     query=parse_qs(urlsplit(self.path).query).get("q",[""])[0].strip()
                     if len(query)<2 or len(query)>80 or not query.isprintable():
                         return self.json(400,{"error":"Enter 2–80 city-name characters."})
                     try:
                         return self.json(200,geocode(query))
-                    except Exception:
-                        return self.json(503,{"error":"Location search is unavailable. Try again."})
+                    except Exception as exc:
+                        return self.json(503,{"error":"Location search: "+explain_error(exc)})
                 allowed = {"style.css", "settings.js"}
             if path.startswith("/") and path[1:] in allowed:
                 return self.file(path[1:], ASSETS[path[1:]])
@@ -218,7 +220,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.authorized():
             return
-        if self.server.mode != "ingress" or urlsplit(self.path).path != "/api/settings":
+        path=urlsplit(self.path).path
+        if self.server.mode != "ingress" or path not in ("/api/settings","/api/refresh"):
             return self.send(404, "Not found")
         supplied = self.headers.get("X-Daylight-CSRF", "")
         if not hmac.compare_digest(supplied.encode(), self.server.csrf.encode()):
@@ -231,6 +234,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(413, {"error": "Request too large or empty."})
             raw = self.rfile.read(length)
             value = json.loads(raw)
+            if path=="/api/refresh":
+                if value!={}: return self.json(400,{"error":"Expected an empty object."})
+                if not self.server.feeds.refresh():
+                    return self.json(429,{"error":"A sync was requested recently. Wait 15 seconds."})
+                return self.json(202,{"status":"queued"})
             return self.json(200, self.server.store.save(value))
         except (ValueError, UnicodeError) as exc:
             return self.json(400, {"error": str(exc)})
@@ -253,7 +261,7 @@ def main():
         thread.start()
     worker=threading.Thread(target=feeds.run,args=(stop,),daemon=True)
     worker.start()
-    LOG.info("Daylight 0.1.0 ready: display 8085, HA ingress 8099")
+    LOG.info("Daylight 0.1.1 ready: display 8085, HA ingress 8099")
     try:
         while not stop.wait(1):
             if not all(t.is_alive() for t in threads):

@@ -1,6 +1,7 @@
 import sys
 import tempfile
 import time
+import threading
 import unittest
 from datetime import datetime,timezone
 from pathlib import Path
@@ -8,7 +9,9 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"daylight"))
 from app import DEFAULTS, Store
 from catalog import BY_KEY, team_key
-from feeds import FeedCache, parse_news, parse_scores, summarize_game, weather, geocode, sports
+from feeds import FeedCache, parse_news, parse_scores, summarize_game, weather, geocode, sports, explain_error, request
+from urllib.error import URLError, HTTPError
+import socket, gzip, io, json
 
 NOW=datetime(2026,12,21,12,tzinfo=timezone.utc).timestamp()
 def event(id, delta, state, final=False, abbr="NYK", score=(112,104), name="STATUS_FINAL"):
@@ -45,7 +48,11 @@ class FeedTests(unittest.TestCase):
     def test_sports_date_range(self):
         with patch("feeds.request",return_value={"events":[]}) as m:
             self.assertEqual(sports("NFL",datetime.fromtimestamp(NOW,timezone.utc)),[])
-            self.assertEqual(m.call_args.args[1]["dates"],"20261213-20261228")
+            self.assertEqual([c.args[1]["dates"] for c in m.call_args_list],["20261213-20261216","20261217-20261220","20261221-20261224","20261225-20261228"])
+            self.assertTrue(all(c.args[1]["limit"]==100 for c in m.call_args_list))
+            m.reset_mock()
+            sports("NFL",datetime.fromtimestamp(NOW,timezone.utc),True)
+            self.assertEqual(m.call_args.args[1]["dates"],"20261220-20261222")
     def test_cache_filtering_and_failure_retention(self):
         with tempfile.TemporaryDirectory() as d:
             store=Store(d);cache=FeedCache(store)
@@ -63,6 +70,43 @@ class FeedTests(unittest.TestCase):
             cache.work("sports:NBA",fail,())
             self.assertEqual(cache.get("sports:NBA",60)["status"],"stale")
             self.assertEqual(FeedCache(Store(d)).get("sports:NBA",60)["data"],cache.get("sports:NBA",60)["data"])
+    def test_provider_diagnostics(self):
+        self.assertEqual(explain_error(URLError(socket.gaierror(-2,"hostname"))),"DNS lookup failed")
+        self.assertEqual(explain_error(HTTPError("https://example.com/private",429,"rate",None,None)),"Provider returned HTTP 429")
+        self.assertNotIn("private",explain_error(HTTPError("https://example.com/private",429,"rate",None,None)))
+        with tempfile.TemporaryDirectory() as d:
+            cache=FeedCache(Store(d))
+            cache.work(cache.weather_key(DEFAULTS),lambda:(_ for _ in ()).throw(TimeoutError()),())
+            rows=cache.diagnostics(DEFAULTS)
+            self.assertEqual(rows[1]["error"],"Connection timed out")
+    def test_compressed_response(self):
+        class Response(io.BytesIO):
+            headers={"Content-Encoding":"gzip"}
+            def geturl(self): return "https://example.com"
+        with patch("feeds.urlopen",return_value=Response(gzip.compress(json.dumps({"events":[]}).encode()))):
+            self.assertEqual(request("https://example.com"),{"events":[]})
+    def test_optional_weather_fields(self):
+        raw={"current":{"temperature_2m":42},"daily":{"time":["2026-12-21"],"temperature_2m_max":[45]}}
+        with patch("feeds.request",return_value=raw):
+            data=weather(DEFAULTS["location"],"F")
+            self.assertIsNone(data["days"][0]["sunset"])
+    def test_refresh_scheduler(self):
+        with tempfile.TemporaryDirectory() as d:
+            store=Store(d);store.save({**DEFAULTS,"teams":["NBA:NY"],"news_regions":["US"]})
+            cache=FeedCache(store);stop=threading.Event()
+            with patch("feeds.weather",return_value={}) as w,patch("feeds.news",return_value=[]) as n,patch("feeds.sports",return_value=[]) as s:
+                thread=threading.Thread(target=cache.run,args=(stop,),daemon=True)
+                thread.start()
+                try:
+                    deadline=time.monotonic()+5
+                    while time.monotonic()<deadline and (w.call_count<1 or n.call_count<1 or s.call_count<2): time.sleep(.03)
+                    self.assertEqual((w.call_count,n.call_count,s.call_count),(1,1,2))
+                    self.assertTrue(cache.refresh())
+                    deadline=time.monotonic()+5
+                    while time.monotonic()<deadline and (w.call_count<2 or n.call_count<2 or s.call_count<4): time.sleep(.03)
+                    self.assertEqual((w.call_count,n.call_count,s.call_count),(2,2,4))
+                finally:
+                    stop.set();thread.join(5)
     def test_news_and_teams_defaults(self):
         self.assertEqual(DEFAULTS["news_regions"],["US","Israel","World"])
         self.assertEqual(len(BY_KEY),124)

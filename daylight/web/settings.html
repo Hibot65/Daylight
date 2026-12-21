@@ -34,5 +34,11 @@
     </fieldset>
     <button id="save" disabled type="submit">Save settings</button><p id="status" role="status" aria-live="polite">Loading settings…</p>
   </form>
+  <section class="sync-panel" aria-labelledby="sync-heading">
+    <h2 id="sync-heading">Data connection</h2>
+    <button id="sync-all" type="button" disabled>Sync everything now</button>
+    <p id="sync-message" role="status" aria-live="polite" class="muted">Sync uses your last saved settings.</p>
+    <div id="provider-status" class="provider-status" aria-live="polite"></div>
+  </section>
   <footer>Changes reach connected displays within 15 seconds. Weather and news are refreshed every 10 minutes; sports every minute.</footer>
 </main></body></html>

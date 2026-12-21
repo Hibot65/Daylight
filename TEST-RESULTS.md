@@ -10,3 +10,8 @@ Local Python 3.12:
 Not yet verified: actual external provider responses from the Pi, visual rendering and new-tab ingress preview in a real browser, Docker image build, both architectures, and actual Supervisor-managed update. No browser executable or Docker daemon is available in this test environment. Provider parsing is fixture-tested, not a guarantee of external APIs. The sports adapter uses an unofficial endpoint. News is direct publisher RSS metadata/excerpts, not independent reporting-wire access or generated editorial summaries.
 
 Prior v0.0.2: nine HTTP/storage tests passed; ingress preview source and read-only parity verified; Pi runtime remained unverified by this environment.
+
+## 0.1.1 reliability / window-fit update
+- 23 Python tests passed, including authenticated refresh, rate limiting, real background scheduler re-fetch of configured fixtures, provider diagnostics, compressed response handling, incomplete optional weather data, and bounded sports queries.
+- Node simulated DOM test passed, including measured viewport scaling, both section visibility, provider status and sync click. This is a geometry simulation, not a real-browser screenshot or validation on every device.
+- The actual provider failures on the remote Pi remain undiagnosed until the new Data connection panel or Supervisor/app logs show the underlying reason. External APIs, Docker and Home Assistant runtime were not tested here.

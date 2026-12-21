@@ -1,3 +1,8 @@
+# 0.1.1
+- Full-window fit with news and sports both visible, including portrait. Rotate only entries.
+- Sync everything now in settings, per-provider connection diagnostics, retry on failure.
+- Smaller ESPN schedule batches and separate current score queries; gzip response support and tolerant weather parsing.
+
 # 0.1.0
 - Current weather, five-day forecast, wind, humidity, sunrise and sunset.
 - Publisher RSS news for US, Israel, world, optional business and technology.

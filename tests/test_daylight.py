@@ -134,6 +134,16 @@ class DaylightTest(unittest.TestCase):
         self.assertEqual(self.save({**got,"teams":["NBA:NY","MLB:NYY"]})[0],200)
         self.assertEqual(Store(self.temp.name).read()["teams"],["NBA:NY","MLB:NYY"])
 
+    def test_manual_sync_and_diagnostics(self):
+        auth={"Content-Type":"application/json","X-Daylight-CSRF":self.token()}
+        self.assertEqual(self.req(self.display,"/api/status")[0],404)
+        self.assertEqual(self.req(self.display,"/api/refresh",{},auth)[0],404)
+        self.assertEqual(self.req(self.locked,"/api/status")[0],403)
+        self.assertEqual(self.req(self.admin,"/api/refresh",{},{"Content-Type":"application/json"})[0],403)
+        self.assertEqual(self.req(self.admin,"/api/refresh",{},auth)[0],202)
+        self.assertEqual(self.req(self.admin,"/api/refresh",{},auth)[0],429)
+        data=json.loads(self.req(self.admin,"/api/status")[1])
+        self.assertIn("Weather",{x["name"] for x in data})
     def test_timezone(self):
         self.assertEqual(validate({**DEFAULTS,"timezone":"Asia/Jerusalem"})["timezone"], "Asia/Jerusalem")
         with self.assertRaises(ValueError):

@@ -70,7 +70,7 @@ async function load(){
     const [r,t]=await Promise.all([fetch("api/settings",{cache:"no-store"}),fetch("api/teams",{cache:"no-store"})]);
     if(!r.ok||!t.ok)throw Error("Open settings through Home Assistant.");
     const data=await r.json();catalog=await t.json();csrf=data.csrf;show(data.preferences);
-    save.disabled=false;status.textContent="Ready";
+    save.disabled=false;get("sync-all").disabled=false;status.textContent="Ready";readStatus();
   }catch(error){status.textContent=error.message;}
 }
 form.addEventListener("submit",async e=>{
@@ -82,7 +82,33 @@ form.addEventListener("submit",async e=>{
     Object.assign(values,{location:weatherLocation,teams:selected,news_regions:regionInputs().filter(e=>e.checked).map(e=>e.value)});
     const r=await fetch("api/settings",{method:"POST",headers:{"Content-Type":"application/json","X-Daylight-CSRF":csrf},body:JSON.stringify(values)});
     const data=await r.json();if(!r.ok)throw Error(data.error||"Save failed.");
-    show(data);status.textContent="Saved. Connected displays refresh within 15 seconds.";
+    show(data);status.textContent="Saved. Connected displays refresh within 15 seconds.";readStatus();
   }catch(error){status.textContent=error.message;}finally{save.disabled=false;}
 });
+async function readStatus(){
+  try {
+    const r=await fetch("api/status",{cache:"no-store"});if(!r.ok)return;
+    const rows=await r.json();const target=get("provider-status");target.replaceChildren();
+    for(const row of rows){
+      const line=node("div",undefined,"provider-row");
+      const statusLabel={fresh:"Up to date",stale:"Last known data",unavailable:"Unavailable",loading:"Waiting for data",configure:"Set up in settings"}[row.status]||row.status;
+      line.append(node("strong",row.name),node("span",(row.syncing?"Syncing · ":"")+statusLabel+(row.error?" · "+row.error:""),"muted"));
+      if(row.updated)line.append(node("small","Last successful sync: "+new Date(row.updated*1000).toLocaleTimeString()));
+      target.append(line);
+    }
+  }catch{/* Keep last visible diagnostics if connection drops. */}
+}
+get("sync-all").addEventListener("click",async()=>{
+  if(!csrf)return;
+  const button=get("sync-all"),message=get("sync-message");
+  button.disabled=true;message.textContent="Requesting refresh…";
+  try{
+    const r=await fetch("api/refresh",{method:"POST",headers:{"Content-Type":"application/json","X-Daylight-CSRF":csrf},body:"{}"});
+    const data=await r.json();if(!r.ok)throw Error(data.error||"Request failed");
+    message.textContent="Sync queued. Source status updates below as requests finish.";
+    readStatus();
+  }catch(error){message.textContent=error.message;}
+  finally{setTimeout(()=>{button.disabled=false;},15000);}
+});
 load();
+setInterval(readStatus,5000);

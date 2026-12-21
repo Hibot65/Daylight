@@ -1,5 +1,9 @@
 """Provider requests and parsers. No browser third-party calls or fabricated data."""
 import json
+import gzip
+import io
+import socket
+import ssl
 import logging
 import re
 import time
@@ -12,6 +16,7 @@ from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
 from xml.etree import ElementTree as ET
 from catalog import team_key
 
@@ -29,12 +34,16 @@ MAX_BYTES = 8 * 1024 * 1024
 
 def request(url, params=None, is_json=True):
     if params: url += "?" + urlencode(params)
-    req = Request(url, headers={"User-Agent":"Daylight/0.1.0 (personal home dashboard)",
-                               "Accept":"application/json" if is_json else "application/rss+xml, application/xml, text/xml"})
-    with urlopen(req, timeout=10) as response:
+    req = Request(url, headers={"User-Agent":"Daylight/0.1.1 (personal home dashboard)",
+                               "Accept":"application/json" if is_json else "application/rss+xml, application/xml, text/xml", "Accept-Encoding":"gzip"})
+    with urlopen(req, timeout=15) as response:
         if not response.geturl().startswith("https://"):
             raise ValueError("Insecure provider redirect")
         data = response.read(MAX_BYTES+1)
+        if len(data)>MAX_BYTES: raise ValueError("Provider response too large")
+        if response.headers.get("Content-Encoding","").lower()=="gzip":
+            with gzip.GzipFile(fileobj=io.BytesIO(data)) as uncompressed:
+                data=uncompressed.read(MAX_BYTES+1)
     if len(data)>MAX_BYTES: raise ValueError("Provider response too large")
     return json.loads(data) if is_json else data
 
@@ -50,16 +59,19 @@ def geocode(query):
 def weather(location, units):
     data = request("https://api.open-meteo.com/v1/forecast", {
       "latitude":location["latitude"],"longitude":location["longitude"],
-      "timezone":location["timezone"],"forecast_days":5,
+      "timezone":"auto","forecast_days":5,
       "temperature_unit":"fahrenheit" if units=="F" else "celsius",
       "wind_speed_unit":"mph" if units=="F" else "kmh",
       "current":"temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,is_day",
       "daily":"weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset"})
     current,daily = data["current"],data["daily"]
     keys = ["time","weather_code","temperature_2m_max","temperature_2m_min","sunrise","sunset"]
-    days = [dict(zip(keys,values)) for values in zip(*(daily[k] for k in keys))]
-    if len(days)<5 or current.get("temperature_2m") is None:
+    dates=daily.get("time",[])
+    if not isinstance(dates,list) or not dates or current.get("temperature_2m") is None:
         raise ValueError("Incomplete forecast")
+    # Preserve the valid portion of a provider response when optional values are missing.
+    days=[{key:daily[key][i] if isinstance(daily.get(key),list) and len(daily[key])>i else None
+           for key in keys} for i in range(min(len(dates),5))]
     return {"location":location["name"],"units":units,"current":{k:current.get(k) for k in ("temperature_2m","relative_humidity_2m","weather_code","wind_speed_10m","is_day")},"days":days}
 
 class Plain(HTMLParser):
@@ -111,13 +123,36 @@ def news(region):
     source,url=NEWS[region]
     return parse_news(request(url,is_json=False),region,source)
 
-def sports(league, now=None):
+def sports(league, now=None, live_only=False):
     now=datetime.now(timezone.utc) if now is None else now
-    start=(now-timedelta(days=8)).strftime("%Y%m%d")
-    end=(now+timedelta(days=7)).strftime("%Y%m%d")
-    raw=request("https://site.api.espn.com/apis/site/v2/sports/"+LEAGUES[league]+"/scoreboard",
-                {"dates":start+"-"+end,"limit":500})
-    return parse_scores(raw,league)
+    start=now-timedelta(days=1 if live_only else 8)
+    end=now+timedelta(days=1 if live_only else 7)
+    results={}
+    # Split the wide date range into bounded four-day requests. Long ESPN
+    # queries can be truncated or produce oversized responses.
+    cursor=start
+    while cursor.date()<=end.date():
+        until=min(cursor+timedelta(days=3),end)
+        dates=cursor.strftime("%Y%m%d")+"-"+until.strftime("%Y%m%d")
+        raw=request("https://site.api.espn.com/apis/site/v2/sports/"+LEAGUES[league]+"/scoreboard",
+                    {"dates":dates,"limit":100})
+        for game in parse_scores(raw,league):
+            results[game["id"] or (game["start"],tuple(t["key"] for t in game["teams"]))]=game
+        cursor=until+timedelta(days=1)
+    return list(results.values())
+
+def explain_error(exc):
+    # No raw URLs, query strings, provider body, IPs, or coordinates in diagnostics.
+    if isinstance(exc,HTTPError): return f"Provider returned HTTP {exc.code}"
+    reason=exc.reason if isinstance(exc,URLError) else exc
+    if isinstance(reason,socket.gaierror): return "DNS lookup failed"
+    if isinstance(reason,ssl.SSLError): return "TLS certificate or connection error"
+    if isinstance(reason,(TimeoutError,socket.timeout)): return "Connection timed out"
+    if isinstance(reason,ConnectionError): return "Connection refused or interrupted"
+    if isinstance(exc,(json.JSONDecodeError,ET.ParseError)): return "Provider returned an unreadable response"
+    if isinstance(exc,(ValueError,KeyError,TypeError)): return "Provider response missing expected data"
+    if isinstance(exc,URLError): return "Could not reach provider"
+    return "Provider request failed ("+type(exc).__name__+")"
 
 def parse_scores(raw, league):
     if not isinstance(raw.get("events"),list): raise ValueError("Missing events")
@@ -161,22 +196,22 @@ def summarize_game(game):
 class FeedCache:
     """Persistent last-good data and isolated background fetches. No network in display requests."""
     def __init__(self,store):
-        self.store=store; self.errors=set(); self.next_due={}; self.pending={}; self.lock=threading.Lock()
+        self.store=store; self.errors={}; self.next_due={}; self.pending={}; self.lock=threading.Lock(); self.refresh_event=threading.Event(); self.last_manual_refresh=None
         with closing(store.connect()) as db,db:
             db.execute("CREATE TABLE IF NOT EXISTS feed_cache (key TEXT PRIMARY KEY, updated REAL NOT NULL, value TEXT NOT NULL)")
     def get(self,key,interval):
         with closing(self.store.connect()) as db:
             row=db.execute("SELECT updated,value FROM feed_cache WHERE key=?",(key,)).fetchone()
-        with self.lock: failed=key in self.errors
-        if not row: return {"status":"unavailable" if failed else "loading","updated":None,"data":None}
+        with self.lock: failed=self.errors.get(key)
+        if not row: return {"status":"unavailable" if failed else "loading","updated":None,"data":None,"error":failed}
         age=time.time()-row[0]
-        return {"status":"stale" if failed or age>interval*2 else "fresh","updated":row[0],"data":json.loads(row[1])}
+        return {"status":"stale" if failed or age>interval*2 else "fresh","updated":row[0],"data":json.loads(row[1]),"error":failed}
     def put(self,key,value):
         with closing(self.store.connect()) as db,db:
             db.execute("INSERT INTO feed_cache VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET updated=excluded.updated,value=excluded.value",
                        (key,time.time(),json.dumps(value)))
             db.execute("DELETE FROM feed_cache WHERE updated < ?",(time.time()-30*86400,))
-        with self.lock: self.errors.discard(key)
+        with self.lock: self.errors.pop(key,None)
     @staticmethod
     def weather_key(p):
         l=p.get("location")
@@ -186,29 +221,61 @@ class FeedCache:
         if key: yield key,600,weather,(p["location"],p["units"])
         for region in p["news_regions"]: yield "news:"+region,600,news,(region,)
         # League-wide scoreboards, never a request containing favorite team IDs.
-        for league in sorted({key.split(":")[0] for key in p["teams"]}):
-            yield "sports:"+league,60,sports,(league,)
+        leagues=sorted({key.split(":")[0] for key in p["teams"]})
+        for league in leagues:
+            yield "sports-live:"+league,60,sports,(league,None,True)
+        for league in leagues:
+            yield "sports:"+league,600,sports,(league,)
     def work(self,key,fn,args):
         try: self.put(key,fn(*args))
         except Exception as exc:
-            with self.lock: self.errors.add(key)
-            LOG.warning("Provider %s unavailable (%s); keeping last good data",key.split(":")[0],type(exc).__name__)
+            reason=explain_error(exc)
+            with self.lock: self.errors[key]=reason
+            LOG.warning("Provider %s unavailable: %s; keeping last good data",key.split(":")[0],reason)
     def run(self,stop):
         with ThreadPoolExecutor(max_workers=5) as pool:
             while not stop.is_set():
                 try:
                     active=set()
+                    if self.refresh_event.is_set():
+                        self.refresh_event.clear()
+                        self.next_due.clear()
                     for key,interval,fn,args in self.jobs(self.store.read()):
                         active.add(key)
                         if key in self.pending and not self.pending[key].done(): continue
+                        with self.lock: failed=key in self.errors
+                        if failed and self.next_due.get(key,0)>time.monotonic()+60:
+                            self.next_due[key]=time.monotonic()+60
                         if time.monotonic()<self.next_due.get(key,0): continue
-                        self.next_due[key]=time.monotonic()+interval
+                        self.next_due[key]=time.monotonic()+(min(interval,60) if failed else interval)
                         self.pending[key]=pool.submit(self.work,key,fn,args)
                     for key in list(self.pending):
                         if key not in active and self.pending[key].done():
                             self.pending.pop(key,None); self.next_due.pop(key,None)
                 except Exception: LOG.exception("Feed scheduler will retry")
                 stop.wait(3)
+    def diagnostics(self,p):
+        results=[]
+        if not self.weather_key(p): results.append({"name":"Weather","status":"configure","error":None,"updated":None})
+        if not p["teams"]: results.append({"name":"Sports","status":"configure","error":None,"updated":None})
+        for key,interval,_,_ in self.jobs(p):
+            prefix=key.split(":")[0]
+            label={"weather":"Weather","news":"News · "+key.split(":")[-1],"sports":"Schedule · "+key.split(":")[-1],"sports-live":"Live scores · "+key.split(":")[-1]}[prefix]
+            entry=self.get(key,interval)
+            pending=self.pending.get(key)
+            results.append({"name":label,**{k:entry.get(k) for k in ("status","error","updated")},
+                            "syncing":self.refresh_event.is_set() or bool(pending and not pending.done())})
+        return results
+
+    def refresh(self):
+        with self.lock:
+            now=time.monotonic()
+            if self.last_manual_refresh is not None and now-self.last_manual_refresh<15:
+                return False
+            self.last_manual_refresh=now
+            self.refresh_event.set()
+            return True
+
     def snapshot(self,p,now=None):
         now=time.time() if now is None else now
         key=self.weather_key(p)
@@ -230,9 +297,17 @@ class FeedCache:
         games=[]; leagues=[]
         chosen=set(p["teams"])
         for league in sorted({key.split(":")[0] for key in chosen}):
-            entry=self.get("sports:"+league,60)
-            leagues.append({"league":league,"status":entry["status"],"updated":entry["updated"]})
-            for game in entry["data"] or []:
+            entry=self.get("sports:"+league,600)
+            latest=self.get("sports-live:"+league,60)
+            available=[x for x in (entry,latest) if x["data"] is not None]
+            st="fresh" if latest["status"]=="fresh" else "stale" if available else "unavailable" if any(x["status"]=="unavailable" for x in (entry,latest)) else "loading"
+            leagues.append({"league":league,"status":st,"updated":latest["updated"] or entry["updated"],
+                            "schedule_status":entry["status"],"live_status":latest["status"],"error":latest.get("error") or entry.get("error")})
+            merged={}
+            for batch in (entry["data"] or [],latest["data"] or []):
+                for g in batch:
+                    merged[g["id"] or (g["start"],tuple(t["key"] for t in g["teams"]))]=g
+            for game in merged.values():
                 if not any(team["key"] in chosen for team in game["teams"]): continue
                 games.append(game)
         live=sorted([g for g in games if g["state"]=="in" and now-86400<g["start"]<=now+300],key=lambda g:g["start"])

@@ -1,4 +1,4 @@
-# Daylight 0.1.0
+# Daylight 0.1.1
 
 A calm, glanceable, self-hosted Home Assistant app (add-on). Designed for a dedicated tablet or browser on your own network.
 
@@ -8,21 +8,23 @@ A calm, glanceable, self-hosted Home Assistant app (add-on). Designed for a dedi
 2. Go to Settings → Apps (Add-ons on older versions) → Install app / Add-on Store.
 3. Add repository `https://github.com/Hibot65/Daylight` via the three-dot Repositories menu. The Supervisor must be able to clone it for installation or updates. A private GitHub repository without Supervisor credentials won't work as a remote app repository. If making code public temporarily, review the entire history first; public code may be copied immediately. A local app folder is a private alternative.
 4. Install Daylight. The Supervisor builds the image on your device; the initial install and updates need internet access for the base image and packages. Keep Protection mode enabled.
-5. Enable Start on boot, Watchdog, and Show in sidebar; start the app. Healthy startup logs: `Daylight 0.1.0 ready: display 8085, HA ingress 8099`.
+5. Enable Start on boot, Watchdog, and Show in sidebar; start the app. Healthy startup logs: `Daylight 0.1.1 ready: display 8085, HA ingress 8099`.
 6. Open Web UI to configure the app through authenticated Home Assistant ingress.
 7. On a screen connected to your trusted LAN, visit `http://YOUR-HA-LAN-IP:8085/`. Substitute your Pi's IP address, and the host port if remapped in the Network tab. Tailscale direct port access depends on your tailnet routing. Alternatively select Open Display in settings to preview it through HA ingress.
-8. For an existing installation: refresh/check for updates in the app store and install version 0.1.0. Do not uninstall the old version; its `/data` preferences are migrated automatically. App updates may take a few minutes to appear in the HA update dialog.
+8. For an existing installation: refresh/check for updates in the app store and install version 0.1.1. Do not uninstall the old version; its `/data` preferences are migrated automatically. App updates may take a few minutes to appear in the HA update dialog.
 
 ## Features and settings
 
 - Clock, local date and two themes: After Hours and Morning Paper.
-- Adaptive layout, with landscape and portrait preferences; narrow portrait screens alternate news and sports automatically every 25 seconds. Longer lists cycle automatically. Small screen and very long content may still require tuning for the actual display.
+- Adaptive layout, with landscape and portrait preferences; both news and sports remain visible in portrait and landscape. The complete canvas is measured and scaled to fit the viewport without scrolling; longer lists rotate within their own sections. Very small screens may require smaller text.
 - Open-Meteo city search, current temperature/conditions, today's high/low, wind, humidity, sunrise and sunset, and five-day forecast. Fahrenheit/mph default; Celsius/km/h optional. Choosing a search result fills the clock city/timezone; both remain editable. If an old installation has a custom clock city, select its actual weather city instead of guessing coordinates.
 - US, Israel and world news enabled by default; Business and Technology optional. BBC News and Times of Israel publisher RSS feed headlines and brief excerpts, ordered across regions, exact-title deduplication, obvious editorial-label filtering, and attribution. Feed selection is editorial, not a guarantee of objective reporting or comprehensive wire coverage; no AI-generated article summaries and no paywall bypass.
 - Local autocomplete directory of 124 NBA, NFL, MLB and NHL teams. Search by city, team, abbreviation or league; choose suggestions and remove selections. Favorites are initially empty, never guessed. All selected teams are saved locally.
 - ESPN unofficial league scoreboards supply live scores, 30-minute pregame banners, upcoming games for seven days, and completed results from the past seven days with a deterministic score-margin recap. Provider availability/schema/date-range limits and delays may vary; no guarantee of complete or real-time data.
-- On-screen preferences update every 15 seconds while connected. Weather and news refresh every 600 seconds, sports every 60 seconds for followed leagues; a new location or league triggers fetching on the next scheduler pass. All third-party data is fetched by the Pi, not the display browser.
+- On-screen preferences update every 15 seconds while connected. Weather and news refresh every 600 seconds, live sports every 60 seconds and seven-day schedules/recaps every 600 seconds for followed leagues; a new location or league triggers fetching on the next scheduler pass. All third-party data is fetched by the Pi, not the display browser.
 - Last good provider data is persisted to SQLite for temporary outages, with stale/unavailable indicators. No fabricated scores, forecast or news. The clock continues ticking if the backend temporarily disconnects after loading.
+
+Use **Sync everything now** in settings to queue an immediate refresh of every configured provider using your saved settings. The connection panel shows status and sanitized failure reasons for each source.
 
 ## Privacy and access
 
@@ -42,8 +44,8 @@ python -m pip install playwright
 python -m playwright install chromium
 python tests/browser_smoke.py
 # Optional container build:
-docker build -t daylight:0.1.0 daylight
-docker run --rm -p 127.0.0.1:8085:8085 -v daylight-data:/data daylight:0.1.0
+docker build -t daylight:0.1.1 daylight
+docker run --rm -p 127.0.0.1:8085:8085 -v daylight-data:/data daylight:0.1.1
 ```
 
 Standalone Docker above exposes the screen only. For production settings use Home Assistant ingress. In development the tests simulate the trusted Supervisor explicitly.
