@@ -34,6 +34,7 @@
     </fieldset></details>
     <details class="settings-section"><summary>Markets</summary><fieldset aria-label="Markets">
       <label for="stocks">Stock symbols (comma separated)</label><input id="stocks" placeholder="SPY, QQQ, AAPL, NVDA" maxlength="320" autocomplete="off">
+      <label for="stock_refresh_seconds">Quote refresh interval during US market hours (seconds)</label><input id="stock_refresh_seconds" type="number" min="60" max="900" step="1" required>
       <button type="button" class="secondary" id="reset-stocks">Use popular stocks</button>
       <small>Clear the list to hide markets. Quotes may be delayed; Yahoo's unofficial interface can become unavailable.</small>
     </fieldset></details>
@@ -47,6 +48,7 @@
       <label for="new-flight-number">Flight number</label><input id="new-flight-number" placeholder="e.g. LY001" maxlength="9" autocomplete="off">
       <button type="button" id="add-flight" class="secondary">Add flight</button>
       <div id="saved-flights" class="suggestions"></div>
+      <button type="button" id="sync-flights" disabled>Sync flights now</button><p id="flight-sync-message" class="muted" role="status">Uses saved flights. Save changes first. Flight API limits still apply.</p>
       <label for="flight_api_key">AeroDataBox RapidAPI key (optional)</label><input id="flight_api_key" type="password" autocomplete="off" maxlength="200" placeholder="Paste your free-plan key">
       <small>Use the free Basic plan at <a href="https://rapidapi.com/aedbx-aedbx/api/aerodatabox/pricing" target="_blank" rel="noopener">AeroDataBox on RapidAPI</a>. With a key, flight status refreshes every 30 minutes on travel day, subject to the 180-request rolling monthly cap. Without a key, route and aircraft sightings are limited and not date-confirmed. Passenger names remain on your Pi; number and date are sent only to flight providers.</small>
       <details class="settings-section"><summary>Legacy manual flight (optional)</summary><div class="flight-dialog-fields">
@@ -66,7 +68,7 @@
     <details class="settings-section"><summary>Carousel speeds</summary><fieldset aria-label="Carousel speeds">
       <label for="market_speed">Markets · horizontal speed (pixels/second)</label><input id="market_speed" type="number" min="10" max="100" step="1" required>
       <label for="news_speed">News · vertical speed (pixels/second)</label><input id="news_speed" type="number" min="8" max="60" step="1" required>
-      <label for="sports_speed">Sports · vertical speed (pixels/second)</label><input id="sports_speed" type="number" min="8" max="60" step="1" required>
+      <label for="sports_speed">Sports · horizontal speed (pixels/second)</label><input id="sports_speed" type="number" min="8" max="60" step="1" required>
       <input id="weather_seconds" type="hidden" value="12">
       <small>Higher scrolling speeds move faster.</small>
     </fieldset></details>
@@ -86,5 +88,5 @@
     </div>
     <div class="flight-dialog-actions"><button type="button" id="flight-cancel" class="secondary">Cancel</button><button type="button" id="flight-next">Next</button></div>
   </dialog>
-  <footer>Changes reach connected displays within 15 seconds. Weather is refreshed every 10 minutes, news every 15 minutes; sports every minute; markets every 15 minutes; saved flight status every 30 minutes on travel day; legacy aircraft sightings every five minutes when enabled.</footer>
+  <footer>Changes reach connected displays within 15 seconds. Weather is refreshed every 10 minutes, news every 15 minutes; sports every minute; markets every 60 seconds by default during US regular trading hours; saved flight status every 30 minutes on travel day; legacy aircraft sightings every five minutes when enabled.</footer>
 </main></body></html>

@@ -24,3 +24,9 @@ Markets scroll horizontally; headlines and sports continuously scroll vertically
 ## New in 0.2.2
 
 Weather is now one fixed current/forecast view. Live games, upcoming games and recaps have independent lanes. For flight status, open On the Horizon, add a flight number, select its departure day and name the passenger, then save. For full status configure an AeroDataBox RapidAPI free-plan key. Without it, sightings are unconfirmed and no ETA is available. See README for monthly cap and privacy details.
+
+## New in 0.2.3
+
+- Markets refresh every 60 seconds by default during regular US equity sessions only; choose 60–900 seconds under Markets. Scheduled US holidays and standard early closes are respected. Closed markets retain last-known timestamped quotes. Non-US tickers and unusual exchange closures are not independently scheduled.
+- Sports lanes slide horizontally with reading pauses; single games remain static and card heights are not vertically cropped.
+- Under On the Horizon · flight, save edits and select Sync flights now. This bypasses the normal refresh delay for eligible saved flights without refreshing other feeds or bypassing the request cap. Use Data connection to inspect provider results.

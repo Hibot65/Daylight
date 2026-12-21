@@ -142,6 +142,10 @@ class DaylightTest(unittest.TestCase):
         self.assertEqual(self.req(self.admin,"/api/refresh",{},{"Content-Type":"application/json"})[0],403)
         self.assertEqual(self.req(self.admin,"/api/refresh",{},auth)[0],202)
         self.assertEqual(self.req(self.admin,"/api/refresh",{},auth)[0],429)
+        self.assertEqual(self.req(self.display,"/api/flight-refresh",{},auth)[0],404)
+        self.assertEqual(self.req(self.admin,"/api/flight-refresh",{},{"Content-Type":"application/json"})[0],403)
+        self.assertEqual(self.req(self.admin,"/api/flight-refresh",{},auth)[0],202)
+        self.assertEqual(self.req(self.admin,"/api/flight-refresh",{},auth)[0],429)
         data=json.loads(self.req(self.admin,"/api/status")[1])
         self.assertIn("Weather",{x["name"] for x in data})
     def test_timezone(self):

@@ -20,6 +20,7 @@ from urllib.request import Request, urlopen, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError, URLError
 from xml.etree import ElementTree as ET
 from catalog import team_key
+from market import market_state
 from extensions import shabbat_friday, shabbat, stock, flight_active, flight_key, track, window, status_key, flight_day, live_flight, free_flight, FLIGHT_INTERVAL
 
 LOG = logging.getLogger("daylight.feeds")
@@ -41,7 +42,7 @@ class NoRedirect(HTTPRedirectHandler):
 
 def request(url, params=None, is_json=True, extra_headers=None):
     if params: url += "?" + urlencode(params)
-    req = Request(url, headers={"User-Agent":"Daylight/0.2.2 (personal home dashboard)",
+    req = Request(url, headers={"User-Agent":"Daylight/0.2.3 (personal home dashboard)",
                                "Accept":"application/json" if is_json else "application/rss+xml, application/xml, text/xml", "Accept-Encoding":"gzip", **(extra_headers or {})})
     # A credential must never follow an HTTP redirect to a different host.
     open_request=build_opener(NoRedirect()).open if extra_headers else urlopen
@@ -271,7 +272,7 @@ def summarize_game(game):
 class FeedCache:
     """Persistent last-good data and isolated background fetches. No network in display requests."""
     def __init__(self,store):
-        self.store=store; self.errors={}; self.next_due={}; self.pending={}; self.lock=threading.Lock(); self.refresh_event=threading.Event(); self.last_manual_refresh=None; self.sports_days=SportsDayCache()
+        self.store=store; self.errors={}; self.next_due={}; self.pending={}; self.lock=threading.Lock(); self.refresh_event=threading.Event(); self.last_manual_refresh=None; self.flight_refresh_event=threading.Event(); self.last_flight_refresh=None; self.sports_days=SportsDayCache()
         with closing(store.connect()) as db,db:
             db.execute("CREATE TABLE IF NOT EXISTS feed_cache (key TEXT PRIMARY KEY, updated REAL NOT NULL, value TEXT NOT NULL)")
     def get(self,key,interval):
@@ -305,12 +306,13 @@ class FeedCache:
         # 180 Tier-2 requests = 360 units, below the 400-unit free cap.
         with closing(self.store.connect()) as db,db:
             db.execute("CREATE TABLE IF NOT EXISTS flight_quota (at REAL NOT NULL)")
+            db.execute("BEGIN IMMEDIATE")
             db.execute("DELETE FROM flight_quota WHERE at < ?",(time.time()-31*86400,))
             if db.execute("SELECT count(*) FROM flight_quota").fetchone()[0]>=180:
                 raise RuntimeError("Flight request budget exhausted")
             db.execute("INSERT INTO flight_quota VALUES (?)",(time.time(),))
         return live_flight(number,day,key)
-    def new_flight_jobs(self,p,now):
+    def new_flight_jobs(self,p,now,force=False):
         key=p.get("flight_api_key",""); seen=set()
         for f in p.get("flights",[]):
             cache_key=status_key(f,bool(key))
@@ -323,13 +325,13 @@ class FeedCache:
             # Prefetch schedule up to seven days before departure, then poll on flight day.
             if days < -7: continue
             interval=86400 if days<0 else FLIGHT_INTERVAL
-            if entry["updated"] and now-entry["updated"]<interval: continue
+            if not force and entry["updated"] and now-entry["updated"]<interval: continue
             yield cache_key,interval,self.flight_request if key else free_flight, (f["number"],f["date"],key) if key else (f["number"],)
-    def jobs(self,p):
+    def jobs(self,p,force_flights=False):
         key=self.weather_key(p)
         if key: yield key,600,weather,(p["location"],p["units"])
         for region in p["news_regions"]: yield "news:"+region,INTERVALS["news"],news,(region,)
-        yield from self.new_flight_jobs(p,time.time())
+        yield from self.new_flight_jobs(p,time.time(),force_flights)
         # League-wide scoreboards, never a request containing favorite team IDs.
         leagues=sorted({key.split(":")[0] for key in p["teams"]})
         for league in leagues:
@@ -338,7 +340,8 @@ class FeedCache:
             yield "sports:"+league,600,sports,(league,None,False,self.sports_days)
         job=self.shabbat_job(p,time.time())
         if job: yield job
-        for symbol in p.get("stocks",[]): yield "stock:"+symbol,900,stock,(symbol,)
+        if market_state(time.time())=="open":
+            for symbol in p.get("stocks",[]): yield "stock:"+symbol,p.get("stock_refresh_seconds",60),stock,(symbol,)
         f=p.get("flight"); now=time.time()
         if flight_active(f,now) and f["tracking"] and window(f)[0]-3600<=now:
             key=flight_key(f)
@@ -361,23 +364,34 @@ class FeedCache:
         except Exception as exc:
             reason=explain_error(exc)
             with self.lock: self.errors[key]=reason
+            if "HTTP 429" in reason and key.startswith("stock:"):
+                self.next_due[key]=max(self.next_due.get(key,0),time.monotonic()+300)
             LOG.warning("Provider %s unavailable: %s; keeping last good data",key.split(":")[0],reason)
     def run(self,stop):
         with ThreadPoolExecutor(max_workers=5) as pool:
             while not stop.is_set():
                 try:
                     active=set()
-                    if self.refresh_event.is_set():
+                    with self.lock:
+                        full=self.refresh_event.is_set()
+                        force_flights=full or self.flight_refresh_event.is_set()
                         self.refresh_event.clear()
+                        self.flight_refresh_event.clear()
+                    if full:
                         self.next_due.clear()
                         self.sports_days.clear()
-                    for key,interval,fn,args in self.jobs(self.store.read()):
+                    elif force_flights:
+                        for key in list(self.next_due):
+                            if key.startswith(("flight-status:","flight:")): self.next_due.pop(key,None)
+                    for key,interval,fn,args in self.jobs(self.store.read(),force_flights):
                         active.add(key)
                         if key in self.pending and not self.pending[key].done(): continue
-                        with self.lock: failed=key in self.errors
+                        with self.lock: failed=self.errors.get(key)
                         retry_delay=interval if key.startswith("flight-status:") else 300 if failed and "HTTP 429" in failed else min(interval,60)
                         if failed and self.next_due.get(key,0)>time.monotonic()+retry_delay:
                             self.next_due[key]=time.monotonic()+retry_delay
+                        if not failed and self.next_due.get(key,0)>time.monotonic()+interval:
+                            self.next_due[key]=time.monotonic()+interval
                         if time.monotonic()<self.next_due.get(key,0): continue
                         self.next_due[key]=time.monotonic()+(retry_delay if failed else interval)
                         self.pending[key]=pool.submit(self.work,key,fn,args)
@@ -386,22 +400,41 @@ class FeedCache:
                             self.pending.pop(key,None); self.next_due.pop(key,None)
                 except Exception: LOG.exception("Feed scheduler will retry")
                 stop.wait(3)
+    def stock_entry(self,symbol,p,now):
+        interval=p.get("stock_refresh_seconds",60)
+        entry=self.get("stock:"+symbol,interval if market_state(now)=="open" else float("inf"))
+        if market_state(now)=="closed" and entry["status"]=="loading": entry["status"]="closed"
+        return entry
+
     def diagnostics(self,p):
         results=[]
         if not self.weather_key(p): results.append({"name":"Weather","status":"configure","error":None,"updated":None})
         if not p["teams"]: results.append({"name":"Sports","status":"configure","error":None,"updated":None})
         for f in p.get("flights",[]):
             k=status_key(f,bool(p.get("flight_api_key"))); entry=self.get(k,FLIGHT_INTERVAL)
-            results.append({"name":"Flight "+f["number"]+" · "+f["date"],**{x:entry.get(x) for x in ("status","error","updated")},"syncing":bool(self.pending.get(k) and not self.pending[k].done())})
+            results.append({"name":"Flight "+f["number"]+" · "+f["date"],**{x:entry.get(x) for x in ("status","error","updated")},"syncing":self.flight_refresh_event.is_set() or bool(self.pending.get(k) and not self.pending[k].done())})
         for key,interval,_,_ in self.jobs(p):
-            if key.startswith("flight-status:"): continue
+            if key.startswith(("flight-status:","stock:")): continue
             prefix=key.split(":")[0]
             label={"weather":"Weather","shabbat":"Shabbat · Hebcal","stock":"Market · "+key.split(":")[-1],"flight":"Flight · ADS-B","news":"News · "+key.split(":")[-1],"sports":"Schedule · "+key.split(":")[-1],"sports-live":"Live scores · "+key.split(":")[-1]}[prefix]
             entry=self.get(key,interval)
             pending=self.pending.get(key)
             results.append({"name":label,**{k:entry.get(k) for k in ("status","error","updated")},
                             "syncing":self.refresh_event.is_set() or bool(pending and not pending.done())})
+        for symbol in p.get("stocks",[]):
+            entry=self.stock_entry(symbol,p,time.time())
+            pending=self.pending.get("stock:"+symbol)
+            results.append({"name":"Market · "+symbol,**{k:entry.get(k) for k in ("status","error","updated")},
+                            "syncing":bool(pending and not pending.done())})
         return results
+
+    def refresh_flights(self):
+        with self.lock:
+            now=time.monotonic()
+            if self.last_flight_refresh is not None and now-self.last_flight_refresh<15: return False
+            self.last_flight_refresh=now
+            self.flight_refresh_event.set()
+            return True
 
     def refresh(self):
         with self.lock:
@@ -452,7 +485,7 @@ class FeedCache:
         recent=sorted([{**g,"recap":summarize_game(g)} for g in games if g["final"] and g["state"]=="post" and now-7*86400<=g["start"]<=now],key=lambda g:g["start"],reverse=True)
         job=self.shabbat_job(p,now)
         zmanim=self.get(job[0],job[1]) if job else None
-        stocks=[{"symbol":sym,**self.get("stock:"+sym,900)} for sym in p.get("stocks",[])]
+        stocks=[{"symbol":sym,**self.stock_entry(sym,p,now)} for sym in p.get("stocks",[])]
         f=p.get("flight"); flight=None
         if flight_active(f,now) and datetime.fromtimestamp(now,ZoneInfo(f["departure_zone"])).date().isoformat()>=f["departure"][:10]:
             dep,arr=window(f)
@@ -467,5 +500,5 @@ class FeedCache:
             days=flight_day(f,p["timezone"],now,d)
             if days<0 or days>2 or (not p.get("flight_api_key") and days>0) or d.get("status")=="Arrived" or (days>0 and d.get("status")=="Canceled"): continue
             flights.append({**f,"entry":entry})
-        return {"flights":flights,"shabbat":zmanim,"stocks":stocks,"flight":flight,"weather":w,"news":{"items":headlines,"sections":sections},
+        return {"flights":flights,"shabbat":zmanim,"stocks":stocks,"market_state":market_state(now),"flight":flight,"weather":w,"news":{"items":headlines,"sections":sections},
                 "sports":{"live":live,"upcoming":upcoming,"recent":recent,"leagues":leagues}}

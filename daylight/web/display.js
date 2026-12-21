@@ -147,7 +147,19 @@ function layoutCarousels(){
       state.length=length;state.offset=(state.offset||0)%length;
       state.track.style.animationDuration=duration+"s";
       state.track.style.animationDelay=(-state.offset/state.speed)+"s";
-      state.track.dataset.running="yes";
+      if(state.target.id?.startsWith("sports-")&&typeof state.track.animate==="function"){
+        // Keep every full game card readable before sliding to the next one.
+        state.track.getAnimations().forEach(animation=>animation.cancel());
+        const count=state.first.children.length, step=length/count, frames=[];
+        for(let i=0;i<count;i++){
+          const transform="translateX("+(-i*step)+"px)";
+          frames.push({offset:i/count,transform},{offset:(i+.78)/count,transform});
+        }
+        frames.push({offset:1,transform:"translateX("+(-length)+"px)"});
+        state.track.dataset.running="paged";
+        const animation=state.track.animate(frames,{duration:duration*1000,iterations:Infinity,easing:"linear"});
+        animation.currentTime=state.offset/state.speed*1000;
+      }else state.track.dataset.running="yes";
     }
   }
 }
@@ -185,13 +197,13 @@ function renderSports(){
     ["sports-upcoming","upcoming",s.upcoming,s.leagues.every(l=>l.schedule_status==="fresh")?"No upcoming games":"Waiting for schedule data"],
     ["sports-recent","recent",s.recent,s.leagues.every(l=>l.schedule_status==="fresh")?"No recent results":"Waiting for results"]]){
     const rows=games.map(game=>({game,status:s.leagues.find(l=>l.league===game.league)?.status}));
-    // A single live game remains still and prominent; multiple games loop.
-    if(type==="live"&&rows.length===1){
+    // Single games remain still; multiple cards scroll horizontally at full height.
+    if(rows.length===1){
       const sig=JSON.stringify([rows,preferences.timezone,preferences.hour_format]);
       if(carousels.get(id)?.signature!==sig){
         get(id).replaceChildren(gameCard(rows[0].game,type));carousels.set(id,{signature:sig});
       }
-    }else scrollCarousel(id,rows,preferences.sports_speed||22,"vertical",row=>gameCard(row.game,type),empty);
+    }else scrollCarousel(id,rows,preferences.sports_speed||22,"horizontal",row=>gameCard(row.game,type),empty);
   }
 }
 function renderAlerts(){
@@ -254,6 +266,7 @@ function renderExtras(){
   }
   const stocks=preferences.stocks||[],mp=get("market-panel"),mt=get("market-quotes");
   mp.hidden=!stocks.length;
+  get("market-status").textContent=(preferences.market_state==="open"?"US market open":"US market closed")+" · Yahoo Finance · quotes may be delayed";
   scrollCarousel("market-quotes",stocks,preferences.market_speed||45,"horizontal",entry=>{
     const card=element("div",undefined,"quote"),d=entry.data;
     card.append(element("strong",entry.symbol));
@@ -263,7 +276,7 @@ function renderExtras(){
       const ch=d.change;
       card.append(element("span",Number.isFinite(ch)?(ch>=0?"+":"")+ch.toFixed(2)+"%":"—",Number.isFinite(ch)?(ch>=0?"gain":"loss"):"muted"));
       card.append(element("small",new Intl.DateTimeFormat("en-US",{timeZone:preferences.timezone,month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}).format(new Date(d.timestamp*1000))+(entry.status==="stale"?" · Last known":""),"muted"));
-    }else card.append(element("span",entry.status==="unavailable"?"Unavailable":"Loading…","muted"));
+    }else card.append(element("span",entry.status==="unavailable"?"Unavailable":entry.status==="closed"?"Waiting for market to open":"Loading…","muted"));
     return card;
   },"");
 }

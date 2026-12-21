@@ -28,7 +28,7 @@ DEFAULT_LOCATION = {"name":"New York, United States","latitude":40.7143,"longitu
                     "timezone":"America/New_York"}
 DEFAULTS = {**LEGACY_DEFAULTS, "location":DEFAULT_LOCATION, "units":"F",
             "layout":"adaptive", "news_regions":["US","Israel","World"], "teams":[], "stocks":POPULAR, "flight":None, "shabbat_enabled":True,
-            "candle_minutes":"auto", "havdalah_rule":"nightfall", "market_speed":45, "news_speed":18, "sports_speed":22, "weather_seconds":12, "flights":[], "flight_api_key":""}
+            "candle_minutes":"auto", "havdalah_rule":"nightfall", "stock_refresh_seconds":60, "market_speed":45, "news_speed":18, "sports_speed":22, "weather_seconds":12, "flights":[], "flight_api_key":""}
 ASSETS = {"style.css": "text/css; charset=utf-8",
           "display.js": "text/javascript; charset=utf-8",
           "settings.js": "text/javascript; charset=utf-8"}
@@ -85,6 +85,8 @@ def validate(value):
     for key,lo,hi in (("market_speed",10,100),("news_speed",8,60),("sports_speed",8,60),("weather_seconds",5,120)):
         if type(value[key]) is not int or not lo<=value[key]<=hi:
             raise ValueError("Invalid carousel speed.")
+    if type(value["stock_refresh_seconds"]) is not int or not 60<=value["stock_refresh_seconds"]<=900:
+        raise ValueError("Stock refresh interval must be 60–900 seconds.")
     key=value["flight_api_key"]
     if not isinstance(key,str) or len(key)>200 or (key and not re.fullmatch(r"[A-Za-z0-9_-]+",key)):
         raise ValueError("Invalid flight API key.")
@@ -159,7 +161,7 @@ class Server(ThreadingHTTPServer):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "Daylight/0.2.2"
+    server_version = "Daylight/0.2.3"
     sys_version = ""
 
     def setup(self):
@@ -265,7 +267,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorized():
             return
         path=urlsplit(self.path).path
-        if self.server.mode != "ingress" or path not in ("/api/settings","/api/refresh","/api/flight-route"):
+        if self.server.mode != "ingress" or path not in ("/api/settings","/api/refresh","/api/flight-refresh","/api/flight-route"):
             return self.send(404, "Not found")
         supplied = self.headers.get("X-Daylight-CSRF", "")
         if not hmac.compare_digest(supplied.encode(), self.server.csrf.encode()):
@@ -283,9 +285,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(number,str) or not FLIGHT.fullmatch(number): return self.json(400,{"error":"Enter a flight number, e.g. LY001."})
                 try: return self.json(200,route_lookup(number))
                 except Exception as exc: return self.json(503,{"error":"Route lookup: "+explain_error(exc)})
-            if path=="/api/refresh":
+            if path in ("/api/refresh","/api/flight-refresh"):
                 if value!={}: return self.json(400,{"error":"Expected an empty object."})
-                if not self.server.feeds.refresh():
+                if not (self.server.feeds.refresh_flights() if path=="/api/flight-refresh" else self.server.feeds.refresh()):
                     return self.json(429,{"error":"A sync was requested recently. Wait 15 seconds."})
                 return self.json(202,{"status":"queued"})
             return self.json(200, self.server.store.save(value))
@@ -310,7 +312,7 @@ def main():
         thread.start()
     worker=threading.Thread(target=feeds.run,args=(stop,),daemon=True)
     worker.start()
-    LOG.info("Daylight 0.2.2 ready: display 8085, HA ingress 8099")
+    LOG.info("Daylight 0.2.3 ready: display 8085, HA ingress 8099")
     try:
         while not stop.wait(1):
             if not all(t.is_alive() for t in threads):

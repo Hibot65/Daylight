@@ -1,3 +1,9 @@
+# 0.2.3
+- Editable stock polling interval, default 60 seconds, during regular US market hours only; market session status and closed-market cache.
+- Full-height horizontal sports lanes with a reading pause between cards and static single games.
+- Authenticated flight-only manual sync, respecting quota and flight eligibility.
+- Fix scheduler error handling for rate-limited sources.
+
 # 0.2.2
 - Combine current weather and five-day forecast into one steady view with condition icons.
 - Separate live, upcoming, and recent sports lanes with enlarged live scores.

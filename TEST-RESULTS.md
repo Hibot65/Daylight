@@ -39,3 +39,9 @@ Prior v0.0.2: nine HTTP/storage tests passed; ingress preview source and read-on
 - 36 Python tests passed, including flight date matching, provider parsing, revised times, monthly quota, day-of display, shared queries and arrival clearing.
 - Node frontend simulation passed with simultaneous weather, separate sports lanes, flight dialog and settings persistence.
 - Real iPad rendering and real provider credentials/network responses remain unverified.
+
+## 0.2.3
+
+- 38 Python tests pass, including regular US session hours, holidays/early closes, closed-market cache, stock preference migration, flight-only refresh authentication and force refresh eligibility.
+- Node frontend simulation passes: horizontal sports tracks with reading pauses, static single games, configurable stock polling, and independent flight sync.
+- Real iPad/Chromium rendering, commercial source connectivity and Home Assistant deployment are unverified; Chromium executable is missing its underlying browser binary.

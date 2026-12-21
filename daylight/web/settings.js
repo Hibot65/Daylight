@@ -1,5 +1,5 @@
 "use strict";
-const speeds=["market_speed","news_speed","sports_speed","weather_seconds"];
+const speeds=["market_speed","news_speed","sports_speed","weather_seconds","stock_refresh_seconds"];
 const fields=["city","timezone","theme","hour_format","units","layout","candle_minutes","havdalah_rule"];
 const get=id=>document.getElementById(id);
 const form=get("preferences"), status=get("status"), save=get("save");
@@ -151,7 +151,7 @@ async function load(){
     const [r,t]=await Promise.all([fetch("api/settings",{cache:"no-store"}),fetch("api/teams",{cache:"no-store"})]);
     if(!r.ok||!t.ok)throw Error("Open settings through Home Assistant.");
     const data=await r.json();catalog=await t.json();csrf=data.csrf;show(data.preferences);
-    save.disabled=false;get("sync-all").disabled=false;status.textContent="Ready";readStatus();
+    save.disabled=false;get("sync-all").disabled=false;get("sync-flights").disabled=false;status.textContent="Ready";readStatus();
   }catch(error){status.textContent=error.message;}
 }
 form.addEventListener("invalid",e=>{const section=e.target.closest("details");if(section)section.open=true;},true);
@@ -174,24 +174,26 @@ async function readStatus(){
     const rows=await r.json();const target=get("provider-status");target.replaceChildren();
     for(const row of rows){
       const line=node("div",undefined,"provider-row");
-      const statusLabel={fresh:"Up to date",stale:"Last known data",unavailable:"Unavailable",loading:"Waiting for data",configure:"Set up in settings"}[row.status]||row.status;
+      const statusLabel={fresh:"Up to date",stale:"Last known data",unavailable:"Unavailable",loading:"Waiting for data",configure:"Set up in settings",closed:"Market closed"}[row.status]||row.status;
       line.append(node("strong",row.name),node("span",(row.syncing?"Syncing · ":"")+statusLabel+(row.error?" · "+row.error:""),"muted"));
       if(row.updated)line.append(node("small","Last successful sync: "+new Date(row.updated*1000).toLocaleTimeString()));
       target.append(line);
     }
   }catch{/* Keep last visible diagnostics if connection drops. */}
 }
-get("sync-all").addEventListener("click",async()=>{
+function syncButton(id,messageId,path,queued){get(id).addEventListener("click",async()=>{
   if(!csrf)return;
-  const button=get("sync-all"),message=get("sync-message");
+  const button=get(id),message=get(messageId);
   button.disabled=true;message.textContent="Requesting refresh…";
   try{
-    const r=await fetch("api/refresh",{method:"POST",headers:{"Content-Type":"application/json","X-Daylight-CSRF":csrf},body:"{}"});
+    const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json","X-Daylight-CSRF":csrf},body:"{}"});
     const data=await r.json();if(!r.ok)throw Error(data.error||"Request failed");
-    message.textContent="Sync queued. Source status updates below as requests finish.";
+    message.textContent=queued;
     readStatus();
   }catch(error){message.textContent=error.message;}
   finally{setTimeout(()=>{button.disabled=false;},15000);}
-});
+});}
+syncButton("sync-all","sync-message","api/refresh","Sync queued. Source status updates below as requests finish.");
+syncButton("sync-flights","flight-sync-message","api/flight-refresh","Flight sync queued. Check Data connection for status; only eligible saved flights are refreshed.");
 load();
 setInterval(readStatus,5000);

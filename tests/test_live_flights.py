@@ -27,9 +27,11 @@ class Tests(unittest.TestCase):
                 self.assertEqual(list(c.new_flight_jobs(p,NOW))[0][1],1800)
                 c.put(status_key(F,True),parse_flight_status([ROW],F["date"]))
                 self.assertEqual(list(c.new_flight_jobs(p,NOW)),[])
+                self.assertEqual(len(list(c.new_flight_jobs(p,NOW,True))),1)
                 self.assertEqual(len(list(c.new_flight_jobs(p,NOW+1801))),1)
                 c.put(status_key(F,True),{"status":"Arrived"})
                 self.assertEqual(c.snapshot(p,NOW)["flights"],[])
+                self.assertEqual(list(c.new_flight_jobs(p,NOW,True)),[])
     def test_shared_and_validation(self):
         p={**DEFAULTS,"flights":[F,{**F,"passenger":"Dad"}],"flight_api_key":"test-key"}
         self.assertEqual(validate(p)["flights"],p["flights"])
