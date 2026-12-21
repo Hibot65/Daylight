@@ -1,3 +1,8 @@
+# 0.2.4
+- Restore uninterrupted horizontal sports carousel motion; keep single-game cards stationary.
+- Make flight status more prominent and explicitly label unavailable/unknown status.
+- Test flight status through both display APIs and the frontend, including delays and arrival removal.
+
 # 0.2.3
 - Editable stock polling interval, default 60 seconds, during regular US market hours only; market session status and closed-market cache.
 - Full-height horizontal sports lanes with a reading pause between cards and static single games.

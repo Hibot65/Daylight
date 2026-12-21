@@ -115,6 +115,7 @@ body.display{position:fixed;inset:0;overflow:hidden}
 .flight-card+.flight-card{border-top:1px solid var(--line);padding-top:.35rem;margin-top:.35rem}
 #flight-content{display:flex;gap:.5rem;flex-wrap:wrap}
 .flight-card{flex:1 1 14rem;min-width:0}
+.flight-status-label{color:var(--ink);font-weight:700}
 .flight-route{font-size:1.1rem;letter-spacing:.04em;font-weight:600}
 .settings-panel dialog{width:min(90vw,420px);color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:1.25rem}
 .settings-panel dialog::backdrop{background:#0009}

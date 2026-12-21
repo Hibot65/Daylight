@@ -2,6 +2,7 @@ import json
 import sys
 import tempfile
 import threading
+from datetime import datetime, timezone
 import unittest
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -62,6 +63,23 @@ class DaylightTest(unittest.TestCase):
         self.assertEqual(data["weather"]["status"],"loading")
         self.assertNotIn("location",data)
         self.assertNotIn("teams",data)
+
+    def test_flight_status_on_display(self):
+        from extensions import status_key
+        now=datetime.now(timezone.utc).timestamp()
+        flight={"number":"LY001","date":datetime.now(timezone.utc).date().isoformat(),"passenger":"Mom"}
+        self.store.save({**DEFAULTS,"timezone":"UTC","flights":[flight],"flight_api_key":"fixture-key"})
+        cache=self.servers[0][0].feeds
+        data={"source":"AeroDataBox","status":"EnRoute","departure":{"airport":"TLV"},"arrival":{"airport":"JFK","revised":flight["date"]+"T12:00:00+00:00"}}
+        cache.put(status_key(flight,True),data)
+        for origin,path in [(self.display,"/api/display"),(self.admin,"/preview/api/display")]:
+            code,raw=self.req(origin,path)
+            self.assertEqual(code,200)
+            payload=json.loads(raw)
+            self.assertEqual(payload["flights"][0]["entry"]["data"],data)
+            self.assertNotIn("fixture-key",raw.decode())
+        cache.put(status_key(flight,True),{**data,"status":"Arrived"})
+        self.assertEqual(json.loads(self.req(self.display,"/api/display")[1])["flights"],[])
 
     def test_display_is_read_only(self):
         for path in ("/settings", "/api/settings", "/settings.js", "/api/teams", "/api/locations?q=NY"):

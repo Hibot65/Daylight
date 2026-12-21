@@ -147,19 +147,7 @@ function layoutCarousels(){
       state.length=length;state.offset=(state.offset||0)%length;
       state.track.style.animationDuration=duration+"s";
       state.track.style.animationDelay=(-state.offset/state.speed)+"s";
-      if(state.target.id?.startsWith("sports-")&&typeof state.track.animate==="function"){
-        // Keep every full game card readable before sliding to the next one.
-        state.track.getAnimations().forEach(animation=>animation.cancel());
-        const count=state.first.children.length, step=length/count, frames=[];
-        for(let i=0;i<count;i++){
-          const transform="translateX("+(-i*step)+"px)";
-          frames.push({offset:i/count,transform},{offset:(i+.78)/count,transform});
-        }
-        frames.push({offset:1,transform:"translateX("+(-length)+"px)"});
-        state.track.dataset.running="paged";
-        const animation=state.track.animate(frames,{duration:duration*1000,iterations:Infinity,easing:"linear"});
-        animation.currentTime=state.offset/state.speed*1000;
-      }else state.track.dataset.running="yes";
+      state.track.dataset.running="yes";
     }
   }
 }
@@ -248,7 +236,10 @@ function renderExtras(){
         row.append(element("div",label+" "+wall(m.scheduled)+(m.revised&&m.revised!==m.scheduled?" · Revised "+wall(m.revised):""),"ambient-times"));
       }
     }
-    row.append(element("small",(labels[d.status]||"Waiting for flight status")+(e.status==="stale"?" · Last known":e.status==="unavailable"?" · Provider unavailable":"")+" · "+(d.source||"Not yet synced")+(e.updated?" · Updated "+new Date(e.updated*1000).toLocaleTimeString():""),"muted"));
+    const statusText=Object.hasOwn(labels,d.status)?labels[d.status]:d.status?"Status unknown ("+String(d.status)+")":e.status==="unavailable"?"Flight status unavailable":"Waiting for flight status";
+    const statusLine=element("small",undefined,"muted");
+    statusLine.append(element("strong",statusText,"flight-status-label"),element("span",(e.status==="stale"?" · Last known":e.status==="unavailable"&&d.status?" · Provider unavailable":"")+" · "+(d.source||"Not yet synced")+(e.updated?" · Updated "+new Date(e.updated*1000).toLocaleTimeString():"")));
+    row.append(statusLine);
     ft.append(row);
   }
   if(f&&!active.length){

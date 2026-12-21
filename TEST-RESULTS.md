@@ -45,3 +45,9 @@ Prior v0.0.2: nine HTTP/storage tests passed; ingress preview source and read-on
 - 38 Python tests pass, including regular US session hours, holidays/early closes, closed-market cache, stock preference migration, flight-only refresh authentication and force refresh eligibility.
 - Node frontend simulation passes: horizontal sports tracks with reading pauses, static single games, configurable stock polling, and independent flight sync.
 - Real iPad/Chromium rendering, commercial source connectivity and Home Assistant deployment are unverified; Chromium executable is missing its underlying browser binary.
+
+## 0.2.4
+
+- 39 Python unit/integration tests pass, including flight status through both public display and authenticated preview APIs, key exclusion and removal on confirmed arrival.
+- Node frontend simulation passes, including uninterrupted horizontal sports carousel activation, flight status labels for in-flight/delayed/unavailable states, scheduled/revised times, last-known status and source timestamp.
+- Live AeroDataBox requests using the user's key and iPad rendering remain unverified; the browser binary is unavailable.

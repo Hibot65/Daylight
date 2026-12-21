@@ -30,3 +30,7 @@ Weather is now one fixed current/forecast view. Live games, upcoming games and r
 - Markets refresh every 60 seconds by default during regular US equity sessions only; choose 60–900 seconds under Markets. Scheduled US holidays and standard early closes are respected. Closed markets retain last-known timestamped quotes. Non-US tickers and unusual exchange closures are not independently scheduled.
 - Sports lanes slide horizontally with reading pauses; single games remain static and card heights are not vertically cropped.
 - Under On the Horizon · flight, save edits and select Sync flights now. This bypasses the normal refresh delay for eligible saved flights without refreshing other feeds or bypassing the request cap. Use Data connection to inspect provider results.
+
+## New in 0.2.4
+
+Sports cards roll horizontally continuously without reading pauses. A single game stays stationary. Flight status is emphasized on the travel-day card, with explicit unavailable/unknown states and last update time when available.

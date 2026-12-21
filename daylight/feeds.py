@@ -42,7 +42,7 @@ class NoRedirect(HTTPRedirectHandler):
 
 def request(url, params=None, is_json=True, extra_headers=None):
     if params: url += "?" + urlencode(params)
-    req = Request(url, headers={"User-Agent":"Daylight/0.2.3 (personal home dashboard)",
+    req = Request(url, headers={"User-Agent":"Daylight/0.2.4 (personal home dashboard)",
                                "Accept":"application/json" if is_json else "application/rss+xml, application/xml, text/xml", "Accept-Encoding":"gzip", **(extra_headers or {})})
     # A credential must never follow an HTTP redirect to a different host.
     open_request=build_opener(NoRedirect()).open if extra_headers else urlopen

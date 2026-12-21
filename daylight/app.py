@@ -161,7 +161,7 @@ class Server(ThreadingHTTPServer):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "Daylight/0.2.3"
+    server_version = "Daylight/0.2.4"
     sys_version = ""
 
     def setup(self):
@@ -312,7 +312,7 @@ def main():
         thread.start()
     worker=threading.Thread(target=feeds.run,args=(stop,),daemon=True)
     worker.start()
-    LOG.info("Daylight 0.2.3 ready: display 8085, HA ingress 8099")
+    LOG.info("Daylight 0.2.4 ready: display 8085, HA ingress 8099")
     try:
         while not stop.wait(1):
             if not all(t.is_alive() for t in threads):
