@@ -1,22 +1,39 @@
 <!doctype html>
-<html lang="en" data-theme="after-hours">
+<html lang="en" data-theme="after-hours" data-layout="adaptive">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark light">
-<title>Daylight</title>
-<link rel="stylesheet" href="style.css">
-<script src="display.js" defer></script>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light"><title>Daylight</title>
+<link rel="stylesheet" href="style.css"><script src="display.js" defer></script>
 </head>
 <body class="display">
-<main class="clock-face">
-  <header class="display-header"><span class="wordmark"><span class="sun"></span>Daylight</span><span id="city"></span></header>
-  <section class="clock-center" aria-label="Local time">
-    <p id="date" class="clock-date">Connecting…</p>
-    <div class="clock-line"><time id="clock">--:--</time><span id="period"></span></div>
-    <p id="zone" class="clock-zone"></p>
-  </section>
-  <footer class="display-footer"><span id="connection" role="status">Connecting to server</span><span>Local time</span></footer>
+<main class="dashboard">
+  <header class="masthead">
+    <section class="clock-block" aria-label="Local time">
+      <div class="wordmark"><span class="sun"></span>Daylight</div>
+      <div class="clock-line"><time id="clock">--:--</time><span id="period"></span></div>
+      <p id="date" class="clock-date">Connecting…</p><span id="city" class="muted"></span>
+      <span id="zone" class="muted zone"></span>
+    </section>
+    <section class="weather-panel" aria-label="Weather">
+      <div class="weather-main"><div><div id="weather-temp" class="weather-temp">—</div><div id="weather-condition">Waiting for weather</div><div id="weather-location" class="muted"></div></div><div id="weather-icon" class="weather-icon" aria-hidden="true"></div></div>
+      <div id="weather-details" class="weather-details"></div>
+      <div id="weather-status" class="muted section-status">Loading forecast</div>
+    </section>
+    <section id="forecast" class="forecast" aria-label="Five-day forecast"></section>
+  </header>
+  <aside id="alerts" class="alerts" hidden aria-label="Upcoming game alerts"></aside>
+  <div class="dashboard-content">
+    <section class="news-panel" aria-labelledby="news-heading">
+      <div class="section-heading"><h2 id="news-heading">The Headlines</h2><span id="news-status" class="muted section-status"></span></div>
+      <div id="headlines" class="headlines"></div>
+    </section>
+    <section class="sports-panel" aria-labelledby="sports-heading">
+      <div class="section-heading"><h2 id="sports-heading">Your Teams</h2><span id="sports-status" class="muted section-status"></span></div>
+      <div id="sports-live"></div>
+      <div id="sports-upcoming"></div>
+      <div id="sports-recent"></div>
+    </section>
+  </div>
+  <footer class="display-footer"><span id="connection" role="status">Connecting to server</span><span>Weather: Open-Meteo · Scores: ESPN</span></footer>
 </main>
-</body>
-</html>
+</body></html>

@@ -1,7 +1,7 @@
 name: Daylight
-version: "0.0.2"
+version: "0.1.0"
 slug: daylight
-description: A calm, local ambient clock dashboard
+description: A calm ambient dashboard for weather, news and sports
 url: https://github.com/Hibot65/Daylight
 arch:
   - aarch64
@@ -9,6 +9,7 @@ arch:
 startup: application
 boot: auto
 init: true
+timeout: 30
 stage: experimental
 ingress: true
 ingress_port: 8099

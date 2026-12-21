@@ -1,3 +1,10 @@
+# 0.1.0
+- Current weather, five-day forecast, wind, humidity, sunrise and sunset.
+- Publisher RSS news for US, Israel, world, optional business and technology.
+- Searchable 124-team NBA/NFL/MLB/NHL catalog; league scoreboard filtering, live scores, 30-minute alerts, upcoming games and seven-day score recaps.
+- Responsive adaptive/landscape/portrait layout; automatic content rotation.
+- SQLite provider cache, stale/error states, settings migration and configurable units.
+- No flight tracking in this release.
 # 0.0.2
 - Added Open Display to settings, opening the real clock via authenticated ingress in a new tab.
 - No need for direct access to port 8085 to preview the clock remotely.

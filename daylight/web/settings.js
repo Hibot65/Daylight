@@ -1,42 +1,88 @@
 "use strict";
-const fields = ["city","timezone","theme","hour_format"];
-const form = document.querySelector("#preferences");
-const status = document.querySelector("#status");
-const button = document.querySelector("#save");
-let csrf = "";
-async function load() {
-  try {
-    const response = await fetch("api/settings", {cache:"no-store"});
-    if (!response.ok) throw Error("Open settings through Home Assistant.");
-    const data = await response.json();
-    for (const key of fields) document.getElementById(key).value = data.preferences[key];
-    csrf = data.csrf;
-    document.documentElement.dataset.theme = data.preferences.theme;
-    button.disabled = false;
-    status.textContent = "Ready";
-  } catch (error) {
-    status.textContent = error.message;
-  }
+const fields=["city","timezone","theme","hour_format","units","layout"];
+const get=id=>document.getElementById(id);
+const form=get("preferences"), status=get("status"), save=get("save");
+let csrf="", weatherLocation=null, selected=[], catalog=[], locationTimer, searchSequence=0;
+const regionInputs=()=>Array.from(document.querySelectorAll('input[name="region"]'));
+const normalize=value=>value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();
+const teamByKey=key=>catalog.find(t=>t.key===key);
+function node(tag,text,className){
+  const e=document.createElement(tag); if(text!==undefined)e.textContent=text; if(className)e.className=className;return e;
 }
-form.addEventListener("submit", async event => {
-  event.preventDefault();
-  if (!csrf) return;
-  button.disabled = true;
-  status.textContent = "Saving…";
-  try {
-    const values = Object.fromEntries(fields.map(key => [key,document.getElementById(key).value]));
-    // Also catch timezone names that the current browser cannot display.
-    new Intl.DateTimeFormat("en-US", {timeZone:values.timezone.trim()});
-    const response = await fetch("api/settings", {method:"POST",headers:{"Content-Type":"application/json","X-Daylight-CSRF":csrf},body:JSON.stringify(values)});
-    const data = await response.json();
-    if (!response.ok) throw Error(data.error || "Save failed.");
-    for (const key of fields) document.getElementById(key).value = data[key];
-    document.documentElement.dataset.theme = data.theme;
-    status.textContent = "Saved. Connected displays update within 15 seconds.";
-  } catch (error) {
-    status.textContent = error.message;
-  } finally {
-    button.disabled = false;
+function teamSearch(){
+  const query=normalize(get("team-search").value);
+  const results=get("team-results"); results.replaceChildren();
+  if(!query)return;
+  const aliases={ny:"new york",la:"los angeles",philly:"philadelphia",sf:"san francisco",nyc:"new york"};
+  const tokens=query.split(" ").flatMap(t=>(aliases[t]||t).split(" "));
+  const matches=catalog.filter(t=>!selected.includes(t.key)&&tokens.every(token=>normalize(t.name+" "+t.abbr+" "+t.league).includes(token)))
+    .sort((a,b)=>Number(!normalize(a.name).startsWith(query))-Number(!normalize(b.name).startsWith(query))||a.name.localeCompare(b.name)).slice(0,8);
+  for(const t of matches){
+    const button=node("button",t.name+" · "+t.league,"suggestion");button.type="button";
+    button.addEventListener("click",()=>{selected.push(t.key);get("team-search").value="";teamSearch();renderTeams();get("team-search").focus();});
+    results.append(button);
   }
+  if(!matches.length)results.append(node("p","No matching teams.","muted"));
+}
+function renderTeams(){
+  const list=get("followed-teams");list.replaceChildren();
+  for(const key of selected){
+    const t=teamByKey(key);const button=node("button",(t?t.name+" · "+t.league:key)+"  ×","chip");
+    button.type="button";button.setAttribute("aria-label","Remove "+(t?.name||key));
+    button.addEventListener("click",()=>{selected=selected.filter(k=>k!==key);renderTeams();teamSearch();});
+    list.append(button);
+  }
+  if(!selected.length)list.append(node("p","No teams followed yet.","muted"));
+}
+function showLocation(){
+  get("location-selected").textContent=weatherLocation?"Weather location: "+weatherLocation.name:"No weather location selected";
+}
+async function searchCity(){
+  const seq=++searchSequence; const q=get("location-search").value.trim();const results=get("location-results");results.replaceChildren();
+  if(q.length<2)return;
+  results.append(node("p","Searching…","muted"));
+  try{
+    const r=await fetch("api/locations?q="+encodeURIComponent(q),{cache:"no-store"});
+    const data=await r.json();if(seq!==searchSequence)return;
+    if(!r.ok)throw Error(data.error||"Search failed.");
+    results.replaceChildren();
+    for(const place of data){
+      const button=node("button",place.name,"suggestion");button.type="button";
+      button.addEventListener("click",()=>{weatherLocation=place;get("city").value=place.name.split(",")[0].slice(0,80);get("timezone").value=place.timezone;get("location-search").value="";results.replaceChildren();showLocation();});
+      results.append(button);
+    }
+    if(!data.length)results.append(node("p","No cities found.","muted"));
+  }catch(error){if(seq===searchSequence)results.replaceChildren(node("p",error.message,"muted"));}
+}
+get("location-search").addEventListener("input",()=>{++searchSequence;clearTimeout(locationTimer);get("location-results").replaceChildren();locationTimer=setTimeout(searchCity,400);});
+get("clear-location").addEventListener("click",()=>{weatherLocation=null;showLocation();});
+get("team-search").addEventListener("input",teamSearch);
+for(const id of ["team-search","location-search"])get(id).addEventListener("keydown",e=>{if(e.key==="Enter")e.preventDefault();});
+get("theme").addEventListener("change",()=>{document.documentElement.dataset.theme=get("theme").value;});
+function show(p){
+  for(const key of fields)get(key).value=p[key];
+  weatherLocation=p.location;selected=[...p.teams];
+  for(const input of regionInputs())input.checked=p.news_regions.includes(input.value);
+  document.documentElement.dataset.theme=p.theme;showLocation();renderTeams();
+}
+async function load(){
+  try{
+    const [r,t]=await Promise.all([fetch("api/settings",{cache:"no-store"}),fetch("api/teams",{cache:"no-store"})]);
+    if(!r.ok||!t.ok)throw Error("Open settings through Home Assistant.");
+    const data=await r.json();catalog=await t.json();csrf=data.csrf;show(data.preferences);
+    save.disabled=false;status.textContent="Ready";
+  }catch(error){status.textContent=error.message;}
+}
+form.addEventListener("submit",async e=>{
+  e.preventDefault();if(!csrf)return;
+  save.disabled=true;status.textContent="Saving…";
+  try{
+    const values=Object.fromEntries(fields.map(key=>[key,get(key).value]));
+    new Intl.DateTimeFormat("en-US",{timeZone:values.timezone.trim()});
+    Object.assign(values,{location:weatherLocation,teams:selected,news_regions:regionInputs().filter(e=>e.checked).map(e=>e.value)});
+    const r=await fetch("api/settings",{method:"POST",headers:{"Content-Type":"application/json","X-Daylight-CSRF":csrf},body:JSON.stringify(values)});
+    const data=await r.json();if(!r.ok)throw Error(data.error||"Save failed.");
+    show(data);status.textContent="Saved. Connected displays refresh within 15 seconds.";
+  }catch(error){status.textContent=error.message;}finally{save.disabled=false;}
 });
 load();

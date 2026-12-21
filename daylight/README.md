@@ -1,7 +1,5 @@
 # Daylight
 
-A distraction-free local clock and deployment test for Daylight.
+Local ambient home dashboard with a clock, live weather and five-day forecast, US/Israel/world headlines, favorite-team live scores, game-start alerts and seven-day results.
 
-Open Web UI to configure city, timezone, theme and clock format. Open the read-only dashboard on the Pi's mapped port 8085 from your dedicated screen.
-
-Version 0.0.1 deliberately contains no weather, sports, news or flight integrations.
+Use **Open Web UI** for authenticated settings; **Open Display** previews the actual screen. Port 8085 serves the read-only dedicated display. Data refreshes automatically and settings persist locally. Flight tracking is planned for a later release.

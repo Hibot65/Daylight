@@ -1,79 +1,53 @@
-# Daylight 0.0.2
+# Daylight 0.1.0
 
-A minimal, private ambient clock dashboard and Home Assistant app (formerly add-on).
-This release verifies deployment first; weather, news, sports and flights are not implemented yet.
+A calm, glanceable, self-hosted Home Assistant app (add-on). Designed for a dedicated tablet or browser on your own network.
 
-## Upload to Hibot65/Daylight
+## Install / update
 
-1. Extract the ZIP. Its root contains this README, `repository.yaml`, the `daylight/` app folder and `tests/`.
-2. Keep the existing GitHub repository private while uploading. Go to https://github.com/Hibot65/Daylight.
-3. On a computer, choose **Add file → Upload files** and drag the extracted root files and folders into the uploader. Confirm that the uploader shows `daylight/config.yaml`, not `Daylight/daylight/config.yaml`. Commit to the default branch. If the repository already has a README, replace it with this README or merge it.
-4. On iPad/iPhone, Files can extract the ZIP; GitHub's mobile file picker may flatten subfolders. If so, use GitHub desktop mode and **Add file → Create new file**, entering each relative path (including slashes), then paste the corresponding text and commit. Alternatively use a Git client or a computer to upload the folders intact. Do not upload the ZIP itself as the app.
+1. Open Home Assistant through your existing trusted LAN or Tailscale connection.
+2. Go to Settings → Apps (Add-ons on older versions) → Install app / Add-on Store.
+3. Add repository `https://github.com/Hibot65/Daylight` via the three-dot Repositories menu. The Supervisor must be able to clone it for installation or updates. A private GitHub repository without Supervisor credentials won't work as a remote app repository. If making code public temporarily, review the entire history first; public code may be copied immediately. A local app folder is a private alternative.
+4. Install Daylight. The Supervisor builds the image on your device; the initial install and updates need internet access for the base image and packages. Keep Protection mode enabled.
+5. Enable Start on boot, Watchdog, and Show in sidebar; start the app. Healthy startup logs: `Daylight 0.1.0 ready: display 8085, HA ingress 8099`.
+6. Open Web UI to configure the app through authenticated Home Assistant ingress.
+7. On a screen connected to your trusted LAN, visit `http://YOUR-HA-LAN-IP:8085/`. Substitute your Pi's IP address, and the host port if remapped in the Network tab. Tailscale direct port access depends on your tailnet routing. Alternatively select Open Display in settings to preview it through HA ingress.
+8. For an existing installation: refresh/check for updates in the app store and install version 0.1.0. Do not uninstall the old version; its `/data` preferences are migrated automatically. App updates may take a few minutes to appear in the HA update dialog.
 
-With Git installed, an alternative is to clone your repository, copy the extracted contents into the clone (do **not** delete its hidden .git folder), review the diff, then commit and push to the default branch using your normal GitHub credentials:
+## Features and settings
 
-```sh
-git clone https://github.com/Hibot65/Daylight.git
-cd Daylight
-# Copy the extracted ZIP contents into this working directory.
-git add README.md repository.yaml .gitignore daylight tests TEST-RESULTS.md
-git diff --cached --stat
-git commit -m "Add Daylight v0.0.1 deployment test"
-git push
-```
+- Clock, local date and two themes: After Hours and Morning Paper.
+- Adaptive layout, with landscape and portrait preferences; narrow portrait screens alternate news and sports automatically every 25 seconds. Longer lists cycle automatically. Small screen and very long content may still require tuning for the actual display.
+- Open-Meteo city search, current temperature/conditions, today's high/low, wind, humidity, sunrise and sunset, and five-day forecast. Fahrenheit/mph default; Celsius/km/h optional. Choosing a search result fills the clock city/timezone; both remain editable. If an old installation has a custom clock city, select its actual weather city instead of guessing coordinates.
+- US, Israel and world news enabled by default; Business and Technology optional. BBC News and Times of Israel publisher RSS feed headlines and brief excerpts, ordered across regions, exact-title deduplication, obvious editorial-label filtering, and attribution. Feed selection is editorial, not a guarantee of objective reporting or comprehensive wire coverage; no AI-generated article summaries and no paywall bypass.
+- Local autocomplete directory of 124 NBA, NFL, MLB and NHL teams. Search by city, team, abbreviation or league; choose suggestions and remove selections. Favorites are initially empty, never guessed. All selected teams are saved locally.
+- ESPN unofficial league scoreboards supply live scores, 30-minute pregame banners, upcoming games for seven days, and completed results from the past seven days with a deterministic score-margin recap. Provider availability/schema/date-range limits and delays may vary; no guarantee of complete or real-time data.
+- On-screen preferences update every 15 seconds while connected. Weather and news refresh every 600 seconds, sports every 60 seconds for followed leagues; a new location or league triggers fetching on the next scheduler pass. All third-party data is fetched by the Pi, not the display browser.
+- Last good provider data is persisted to SQLite for temporary outages, with stale/unavailable indicators. No fabricated scores, forecast or news. The clock continues ticking if the backend temporarily disconnects after loading.
 
-No credentials, personal configuration or data belong in the repository.
+## Privacy and access
 
-## Install remotely over Tailscale
+Port 8085 is read-only and intentionally unauthenticated for dedicated trusted-network displays. It exposes displayed news, weather, teams and city label to anyone who can reach that port. Do not publish it to the internet, forward it through WAN ports, or enable Tailscale Funnel. For authenticated remote viewing use Open Display inside Home Assistant. Ingress settings are on separate unpublished port 8099, restricted to the Supervisor's actual TCP peer IP (172.30.32.2), with a CSRF token on changes. Home Assistant authenticates users. The display API doesn't return the preference record, coordinates, CSRF token or team selection IDs; displayed actual game data necessarily identifies teams.
 
-1. Connect Tailscale and open your existing Home Assistant UI. Verify the host is a 64-bit architecture (`aarch64` or `amd64`). 32-bit ARM is not supported.
-2. The Supervisor must be able to clone the repo. If you choose temporary public visibility, review **all** repository contents and history for secrets before exposing it. Public code can be copied immediately; switching back is not guaranteed to erase copies. Keep the repo reachable through the complete install/start test. Use the private local-app alternative below if exposure is unacceptable.
-3. In Home Assistant, go to **Settings → Apps (or Add-ons) → Install app / Add-on Store**. Open the three-dot menu, choose **Repositories**, paste `https://github.com/Hibot65/Daylight` and add it.
-4. Find **Daylight** under the Daylight repository section. Select **Install**. Supervisor builds the Docker image on the Pi; allow several minutes and avoid stopping existing Home Assistant services. First installation requires internet access for the base image and timezone package.
-5. Check the Network configuration: host TCP port 8085 should be mapped to container TCP port 8085. If already used, choose another host port and substitute it in the display URL.
-6. Enable **Start on boot** and **Watchdog**, then choose **Start**. Keep Protection mode enabled. Check Logs for `Daylight 0.0.2 ready: display 8085, HA ingress 8099`.
-7. Select **Open Web UI**. This opens settings inside Home Assistant via authenticated ingress; optionally turn on **Show in sidebar**.
-8. Save a city, matching timezone, theme and time format. Select **Open Display** for an authenticated preview in a new tab, even if direct port 8085 is unreachable over Tailscale.
-9. On a separate screen on your home network, open `http://<HA-LAN-IP>:8085/` (replace the placeholder with your Pi's LAN IP). Do not enter the angle brackets. If Tailscale permits access to this host port, you may also use the Pi's reachable Tailscale IP or its LAN IP via an approved subnet route. The Home Assistant Tailscale app may only route ingress/HA, so direct display access is not guaranteed remotely.
-10. Verify the clock, save another theme in the settings page, and wait up to 15 seconds while connected (allow longer with a sleeping/backgrounded browser). Restart Daylight and verify the preferences remain.
-11. If you choose to return the GitHub repository to private, the locally built app should continue running. Repository refreshes, updates, rebuilds and reinstalls may fail until access is restored. Do not remove the repository as a way to change its visibility.
+Preferences and cached content are stored in `/data/preferences.sqlite3`; keep a Home Assistant backup before uninstalling or removing app data. Old clock settings are automatically preserved; no migration can recover missing weather choices. No accounts, analytics, or paid keys. External data sources receive your server's IP and weather coordinates or city search queries. Sports requests are league-wide, not team-specific; preferences and flights are not uploaded. Flight tracking is not yet included.
 
-## Private local-app alternative
+## Development
 
-Use an authenticated file-management or Samba app that provides access to the Home Assistant local add-ons share, and copy the inner `daylight/` folder into that share so the Supervisor sees `/addons/daylight/config.yaml` (newer terminology may use `/local_apps`). Refresh the app store; look under Local apps/add-ons. This requires a working share/file-manager connection, but not publishing source. No SSH or direct Pi access is needed if the share is reachable securely over Tailscale.
-
-## Security / storage
-
-- Port 8085 is intentionally read-only and exposes the clock preferences, including the chosen city label and timezone, to clients able to reach the port. Do not forward it to the internet or use it for sensitive personal information. Use a trusted LAN/tailnet.
-- Ingress uses separate, **unpublished** container port 8099. Settings only accept connections from the Supervisor's documented internal IP, 172.30.32.2; Home Assistant handles login. The sidebar is configured for administrators, and writes additionally require a random per-process anti-CSRF token. No standalone settings login is provided, and no third-party network requests are made by the dashboard.
-- Preferences are stored in the add-on's persistent `/data/preferences.sqlite3`, not GitHub. Include Daylight in Home Assistant backups. Uninstalling/deleting app data can erase preferences.
-- Never enable WAN port forwarding, Tailscale Funnel, host networking, or additional privileges for this test.
-- The clock uses the display device's current time, converted to the chosen timezone; keep its system clock synchronized.
-
-## Local development / tests
-
-Run from this repository root (Python 3.12+ with system timezone database):
+Python 3.12+, standard-library backend and browser frontend. Docker builds on aarch64 and amd64. No external Python dependencies.
 
 ```sh
 python -m unittest discover -s tests -v
+node tests/frontend_smoke.js
+# Optional real-browser test when Chromium is installed:
 python -m pip install playwright
 python -m playwright install chromium
 python tests/browser_smoke.py
+# Optional container build:
+docker build -t daylight:0.1.0 daylight
+docker run --rm -p 127.0.0.1:8085:8085 -v daylight-data:/data daylight:0.1.0
 ```
 
-Optional Docker build on a computer with Docker:
+Standalone Docker above exposes the screen only. For production settings use Home Assistant ingress. In development the tests simulate the trusted Supervisor explicitly.
 
-```sh
-docker build -t daylight:0.0.1 daylight
-docker run --rm -p 127.0.0.1:8085:8085 -v daylight-data:/data daylight:0.0.1
-```
+See TEST-RESULTS.md for test limitations. For updates, bump `daylight/config.yaml` and commit through GitHub, then refresh HA's app store. Do not put secrets or user preferences in source control.
 
-Open http://localhost:8085/. This standalone command exposes only the read-only screen. Production settings deliberately require the Home Assistant Supervisor proxy; the browser test simulates it separately.
-
-For future updates, bump the version in `daylight/config.yaml`, update the changelog, and commit code. Reopen repository access as needed, refresh the store, install the update, check logs and verify saved settings. No registry or CI publishing is required for this build-from-source design.
-
-## References
-
-- [Home Assistant app configuration](https://contributors.home-assistant.io/apps/reference/configuration/)
-- [Ingress guide](https://contributors.home-assistant.io/apps/guides/ingress/)
-- [Repository guide](https://contributors.home-assistant.io/apps/guides/repository/)
+Data sources: [Open-Meteo](https://open-meteo.com/) (attribution, CC BY 4.0 data), [BBC News](https://www.bbc.com/news), [Times of Israel](https://www.timesofisrael.com/), ESPN league scoreboards (unofficial, subject to change). Use personally and respect provider terms. Home Assistant: [configuration](https://contributors.home-assistant.io/apps/reference/configuration/), [ingress](https://contributors.home-assistant.io/apps/guides/ingress/), [repository guide](https://contributors.home-assistant.io/apps/guides/repository/).

@@ -1,28 +1,38 @@
 <!doctype html>
 <html lang="en" data-theme="after-hours">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark light">
-<title>Daylight settings</title>
-<link rel="stylesheet" href="style.css">
-<script src="settings.js" defer></script>
-</head>
-<body class="settings">
-<main class="settings-panel">
-  <header><span class="wordmark"><span class="sun"></span>Daylight</span><h1>Display settings</h1><p>Choose the local time and atmosphere for your screen.</p></header>
-  <form id="preferences">
-    <label for="city">City or display name</label><input id="city" maxlength="80" required autocomplete="off" placeholder="New York">
-    <label for="timezone">Timezone (IANA)</label><input id="timezone" required maxlength="80" spellcheck="false" autocomplete="off" list="zones" placeholder="America/New_York">
-    <datalist id="zones"><option value="America/New_York"><option value="America/Chicago"><option value="America/Los_Angeles"><option value="Asia/Jerusalem"><option value="Europe/London"><option value="UTC"></datalist>
-    <small>City is a label only; the timezone controls the clock.</small>
-    <label for="theme">Atmosphere</label><select id="theme"><option value="after-hours">After Hours · warm dark</option><option value="morning-paper">Morning Paper · crisp light</option></select>
-    <label for="hour_format">Clock format</label><select id="hour_format"><option value="12">12-hour</option><option value="24">24-hour</option></select>
-    <button id="save" disabled type="submit">Save settings</button>
-    <p id="status" role="status" aria-live="polite">Loading settings…</p>
-  </form>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark light"><title>Daylight settings</title><link rel="stylesheet" href="style.css"><script src="settings.js" defer></script></head>
+<body class="settings"><main class="settings-panel">
+  <header><span class="wordmark"><span class="sun"></span>Daylight</span><h1>Display settings</h1></header>
   <a class="display-link" href="preview/" target="_blank" rel="noopener">Open Display <span aria-hidden="true">↗</span></a>
-  <footer>Saved locally on your Home Assistant device. Displays refresh within 15 seconds while connected.</footer>
-</main>
-</body>
-</html>
+  <form id="preferences">
+    <fieldset><legend>Location &amp; time</legend>
+      <label for="location-search">Weather city</label><input id="location-search" type="search" autocomplete="off" placeholder="Search for a city…" maxlength="80">
+      <div id="location-results" class="suggestions" role="group" aria-label="City suggestions"></div>
+      <p id="location-selected" class="muted"></p><button type="button" id="clear-location" class="secondary">Clear weather location</button>
+      <label for="city">Display name</label><input id="city" maxlength="80" required autocomplete="off">
+      <label for="timezone">Clock timezone (IANA)</label><input id="timezone" required maxlength="80" spellcheck="false" autocomplete="off" list="zones">
+      <datalist id="zones"><option value="America/New_York"><option value="America/Chicago"><option value="America/Los_Angeles"><option value="Asia/Jerusalem"><option value="Europe/London"><option value="UTC"></datalist>
+      <label for="hour_format">Clock format</label><select id="hour_format"><option value="12">12-hour</option><option value="24">24-hour</option></select>
+      <label for="units">Temperature &amp; wind units</label><select id="units"><option value="F">Fahrenheit · mph</option><option value="C">Celsius · km/h</option></select>
+    </fieldset>
+    <fieldset><legend>Appearance</legend>
+      <label for="theme">Atmosphere</label><select id="theme"><option value="after-hours">After Hours · warm dark</option><option value="morning-paper">Morning Paper · crisp light</option></select>
+      <label for="layout">Layout</label><select id="layout"><option value="adaptive">Adaptive</option><option value="landscape">Landscape / columns</option><option value="portrait">Portrait / stacked</option></select>
+    </fieldset>
+    <fieldset><legend>News coverage</legend><div id="news-regions" class="checks">
+      <label><input type="checkbox" name="region" value="US"> United States</label>
+      <label><input type="checkbox" name="region" value="Israel"> Israel</label>
+      <label><input type="checkbox" name="region" value="World"> World</label>
+      <label><input type="checkbox" name="region" value="Business"> Business</label>
+      <label><input type="checkbox" name="region" value="Technology"> Technology</label>
+    </div><small>Headlines and summaries are drawn from publisher feeds.</small></fieldset>
+    <fieldset><legend>Favorite teams</legend>
+      <label for="team-search">Search NBA, NFL, MLB or NHL teams</label><input id="team-search" type="search" autocomplete="off" placeholder="e.g. Knicks, NY Yankees, NBA">
+      <div id="team-results" class="suggestions" role="group" aria-label="Team suggestions"></div>
+      <div id="followed-teams" class="chips" aria-label="Selected teams"></div>
+      <small>All followed teams are saved locally.</small>
+    </fieldset>
+    <button id="save" disabled type="submit">Save settings</button><p id="status" role="status" aria-live="polite">Loading settings…</p>
+  </form>
+  <footer>Changes reach connected displays within 15 seconds. Weather and news are refreshed every 10 minutes; sports every minute.</footer>
+</main></body></html>

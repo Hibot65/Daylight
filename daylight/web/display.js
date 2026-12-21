@@ -1,38 +1,154 @@
 "use strict";
-let preferences = null;
-let dateFormat, clockFormat, zoneFormat;
-function tick() {
-  if (!preferences) return;
-  const now = new Date();
-  const parts = clockFormat.formatToParts(now);
-  const get = type => parts.find(p => p.type === type)?.value || "";
-  document.querySelector("#clock").textContent = get("hour") + ":" + get("minute");
-  document.querySelector("#period").textContent = get("dayPeriod");
-  document.querySelector("#date").textContent = dateFormat.format(now);
-  document.querySelector("#zone").textContent = zoneFormat.formatToParts(now).find(p => p.type === "timeZoneName")?.value || preferences.timezone;
+const get=id=>document.getElementById(id);
+let preferences=null,clockFormat,dateFormat,zoneFormat;
+let page=0,lastAlertTime=0,compact=false,shortScreen=false;
+function layoutState(){
+  const layout=preferences?.layout||"adaptive";
+  compact=window.innerWidth<650||(layout==="portrait")||(layout==="adaptive"&&window.innerWidth<900&&window.innerHeight>window.innerWidth);
+  shortScreen=window.innerHeight<780;
+  document.documentElement.dataset.compact=compact?"yes":"no";
+  document.documentElement.dataset.panel=compact?(page%2?"sports":"news"):"both";
 }
-function apply(p) {
-  const zone = {timeZone:p.timezone};
-  const nextClock = new Intl.DateTimeFormat("en-US", {...zone,hour:"numeric",minute:"2-digit",hourCycle:p.hour_format === "24" ? "h23" : "h12"});
-  const nextDate = new Intl.DateTimeFormat("en-US", {...zone,weekday:"long",month:"long",day:"numeric",year:"numeric"});
-  const nextZone = new Intl.DateTimeFormat("en-US", {...zone,timeZoneName:"long"});
-  clockFormat = nextClock; dateFormat = nextDate; zoneFormat = nextZone;
-  preferences = p;
-  document.documentElement.dataset.theme = p.theme;
-  document.querySelector("#city").textContent = p.city;
-  tick();
+function element(tag,text,cls){
+  const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;
 }
-async function refresh() {
-  try {
-    const response = await fetch("api/display", {cache:"no-store",signal:AbortSignal.timeout(7000)});
-    if (!response.ok) throw Error("Connection failed");
-    apply(await response.json());
-    document.querySelector("#connection").textContent = "Daylight is connected";
-  } catch {
-    document.querySelector("#connection").textContent = preferences ? "Offline · using last settings" : "Waiting for server";
+function tick(){
+  if(!preferences)return;
+  const now=new Date(),parts=clockFormat.formatToParts(now);
+  const part=t=>parts.find(p=>p.type===t)?.value||"";
+  get("clock").textContent=part("hour")+":"+part("minute");
+  get("period").textContent=part("dayPeriod");
+  get("date").textContent=dateFormat.format(now);
+  get("zone").textContent=zoneFormat.formatToParts(now).find(p=>p.type==="timeZoneName")?.value||preferences.timezone;
+  if(Date.now()-lastAlertTime>10000){renderAlerts();lastAlertTime=Date.now();}
+}
+function weatherInfo(code,night=false){
+  if(code===null||code===undefined)return ["—","Conditions unavailable"];
+  if(code===0)return [night?"☾":"☀","Clear"];
+  if(code<=2)return [night?"☾":"⛅","Partly cloudy"];
+  if(code===3)return ["☁","Cloudy"];
+  if(code<=48)return ["≋","Fog"];
+  if(code<=57)return ["☂","Drizzle"];
+  if(code<=67)return ["☂","Rain"];
+  if(code<=77)return ["❄","Snow"];
+  if(code<=82)return ["☔","Rain showers"];
+  if(code<=86)return ["❄","Snow showers"];
+  return ["ϟ","Thunderstorms"];
+}
+const round=n=>Number.isFinite(n)?Math.round(n):"—";
+const temperature=n=>Number.isFinite(n)?Math.round(n)+"°":"—";
+function localWallTime(value){
+  const m=String(value||"").match(/T(\d\d):(\d\d)/);if(!m)return "—";
+  const h=Number(m[1]);return preferences.hour_format==="24"?m[1]+":"+m[2]:(h%12||12)+":"+m[2]+" "+(h>=12?"PM":"AM");
+}
+function weatherDate(day){return new Intl.DateTimeFormat("en-US",{weekday:"short",timeZone:"UTC"}).format(new Date(day+"T12:00:00Z"));}
+function metric(label,value){const item=element("div",undefined,"metric");item.append(element("span",label,"muted"),element("strong",value));return item;}
+function sectionsStatus(entries){
+  if(!entries.length)return "";
+  if(entries.every(e=>e.status==="fresh"))return "";
+  return entries.some(e=>e.status==="stale")?"Some data may be outdated":entries.some(e=>e.status==="unavailable")?"Some sources unavailable":"Updating…";
+}
+function renderWeather(){
+  const w=preferences.weather||{},data=w.data,forecast=get("forecast"),details=get("weather-details");
+  forecast.replaceChildren();details.replaceChildren();
+  if(!data){
+    get("weather-temp").textContent="—";get("weather-icon").textContent="";get("weather-location").textContent="";
+    get("weather-condition").textContent=w.status==="configure"?"Set a weather city in settings":w.status==="unavailable"?"Weather unavailable":"Fetching weather…";
+    get("weather-status").textContent="";return;
+  }
+  const current=data.current, today=data.days[0], [icon,condition]=weatherInfo(current.weather_code,current.is_day===0);
+  get("weather-temp").textContent=temperature(current.temperature_2m)+(Number.isFinite(current.temperature_2m)?data.units:"");
+  get("weather-icon").textContent=icon;get("weather-condition").textContent=condition;get("weather-location").textContent=data.location;
+  get("weather-status").textContent=w.status==="stale"?"Last known forecast · may be outdated":"";
+  details.append(metric("High / low",temperature(today.temperature_2m_max)+" / "+temperature(today.temperature_2m_min)),
+    metric("Wind",round(current.wind_speed_10m)+" "+(data.units==="F"?"mph":"km/h")),
+    metric("Humidity",round(current.relative_humidity_2m)+"%"),
+    metric("Sunrise",localWallTime(today.sunrise)),metric("Sunset",localWallTime(today.sunset)));
+  for(const [i,d] of data.days.entries()){
+    const [symbol,label]=weatherInfo(d.weather_code);
+    const card=element("div",undefined,"forecast-day");card.append(element("span",i===0?"Today":weatherDate(d.time),"muted"),element("span",symbol,"forecast-icon"),element("span",label,"forecast-label"),element("strong",temperature(d.temperature_2m_max)+" / "+temperature(d.temperature_2m_min)));forecast.append(card);
   }
 }
+function slicePage(items,size){
+  if(items.length<=size)return items;
+  const count=Math.ceil(items.length/size),start=((compact?Math.floor(page/2):page)%count)*size;
+  return items.slice(start,start+size);
+}
+function renderNews(){
+  const n=preferences.news||{items:[],sections:[]},target=get("headlines");
+  target.replaceChildren(); get("news-status").textContent=sectionsStatus(n.sections);
+  if(!n.items.length){target.append(element("p",n.sections.length?"No current headlines available.":"Choose news regions in settings.","muted empty"));return;}
+  for(const item of slicePage(n.items,shortScreen?2:3)){
+    const entry=element("article",undefined,"headline");
+    entry.append(element("div",item.region+" · "+item.source,"source"),element("h3",item.title),element("p",item.summary,"summary"));target.append(entry);
+  }
+}
+function gameTime(g){
+  return new Intl.DateTimeFormat("en-US",{timeZone:preferences.timezone,weekday:"short",hour:"numeric",minute:"2-digit",hourCycle:preferences.hour_format==="24"?"h23":"h12"}).format(new Date(g.start*1000));
+}
+function gameCard(g,type){
+  const box=element("article",undefined,"game");const meta=element("div",undefined,"game-meta");
+  meta.append(element("span",g.league,"source"),element("span",type==="live"?((preferences.sports.leagues.find(l=>l.league===g.league)?.status==="fresh"?"LIVE":"LAST KNOWN")+" · "+g.detail):type==="upcoming"?gameTime(g):"Final · "+gameTime(g),type==="live"?"live-label":"muted"));box.append(meta);
+  if(type==="upcoming"){box.append(element("div",g.teams[0].name+" at "+g.teams[1].name,"matchup"));}
+  else{
+    for(const team of g.teams){
+      const line=element("div",undefined,"score-line");line.append(element("span",team.name),element("strong",team.score===null?"—":String(team.score)));box.append(line);
+    }
+    if(type==="recent")box.append(element("p",g.recap,"recap"));
+  }
+  return box;
+}
+function renderGroup(id,title,games,type,size,empty){
+  const target=get(id);target.replaceChildren(element("h3",title,"subheading"));
+  if(!games.length){target.append(element("p",empty,"muted empty"));return;}
+  for(const game of slicePage(games,size))target.append(gameCard(game,type));
+}
+function renderSports(){
+  const s=preferences.sports||{live:[],upcoming:[],recent:[],leagues:[]};
+  get("sports-status").textContent=sectionsStatus(s.leagues);
+  if(!s.leagues.length){
+    get("sports-live").replaceChildren(element("p","Follow your teams in settings to see live games and results.","muted empty"));
+    get("sports-upcoming").replaceChildren();get("sports-recent").replaceChildren();return;
+  }
+  renderGroup("sports-live","Live",s.live,"live",shortScreen?1:2,"No live games");
+  renderGroup("sports-upcoming","On the schedule",s.upcoming,"upcoming",shortScreen?1:2,"No upcoming games in the next 7 days");
+  renderGroup("sports-recent","Last 7 days",s.recent,"recent",shortScreen?1:2,"No final scores in the last 7 days");
+}
+function renderAlerts(){
+  const alert=get("alerts"),s=preferences?.sports;alert.replaceChildren();
+  if(!s){alert.hidden=true;return;}
+  const now=Date.now()/1000;
+  const fresh=new Set(s.leagues.filter(l=>l.status==="fresh").map(l=>l.league));
+  const soon=s.upcoming.filter(g=>fresh.has(g.league)&&g.start>=now&&g.start-now<=1800);
+  alert.hidden=!soon.length;
+  for(const g of soon){
+    const m=Math.max(1,Math.ceil((g.start-now)/60));
+    alert.append(element("div",g.teams[0].name+" at "+g.teams[1].name+" · starts in "+m+" min","alert-item"));
+  }
+}
+function renderData(){if(!preferences)return;renderWeather();renderNews();renderSports();renderAlerts();}
+function apply(p){
+  const zone={timeZone:p.timezone};
+  clockFormat=new Intl.DateTimeFormat("en-US",{...zone,hour:"numeric",minute:"2-digit",hourCycle:p.hour_format==="24"?"h23":"h12"});
+  dateFormat=new Intl.DateTimeFormat("en-US",{...zone,weekday:"long",month:"long",day:"numeric",year:"numeric"});
+  zoneFormat=new Intl.DateTimeFormat("en-US",{...zone,timeZoneName:"long"});
+  preferences=p;document.documentElement.dataset.theme=p.theme;document.documentElement.dataset.layout=p.layout||"adaptive";
+  get("city").textContent=p.city;layoutState();tick();renderData();
+}
+let fetching=false;
+async function refresh(){
+  if(fetching)return;fetching=true;
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),7000);
+  try{
+    const response=await fetch("api/display",{cache:"no-store",signal:controller.signal});
+    if(!response.ok)throw Error("Connection failed");
+    apply(await response.json()); get("connection").textContent="Daylight is connected";
+  }catch{get("connection").textContent=preferences?"Offline · showing last known information":"Waiting for server";}
+  finally{clearTimeout(timer);fetching=false;}
+}
 refresh();
-setInterval(tick, 1000);
-setInterval(refresh, 15000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) {tick();refresh();} });
+setInterval(tick,1000);
+setInterval(refresh,15000);
+setInterval(()=>{page++;if(preferences){layoutState();renderNews();renderSports();}},25000);
+window.addEventListener("resize",()=>{layoutState();if(preferences){renderNews();renderSports();}});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){tick();refresh();}});

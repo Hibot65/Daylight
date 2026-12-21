@@ -2,6 +2,7 @@
 import hmac
 import json
 import logging
+import math
 import os
 import secrets
 import signal
@@ -10,40 +11,74 @@ import threading
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, parse_qs
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from catalog import TEAMS, BY_KEY
+from feeds import FeedCache, NEWS, geocode
 
 WEB = Path(__file__).resolve().parent / "web"
 SUPERVISOR_IP = "172.30.32.2"
-DEFAULTS = {"city": "New York", "timezone": "America/New_York",
-            "theme": "after-hours", "hour_format": "12"}
+LEGACY_DEFAULTS = {"city": "New York", "timezone": "America/New_York",
+                   "theme": "after-hours", "hour_format": "12"}
+DEFAULT_LOCATION = {"name":"New York, United States","latitude":40.7143,"longitude":-74.006,
+                    "timezone":"America/New_York"}
+DEFAULTS = {**LEGACY_DEFAULTS, "location":DEFAULT_LOCATION, "units":"F",
+            "layout":"adaptive", "news_regions":["US","Israel","World"], "teams":[]}
 ASSETS = {"style.css": "text/css; charset=utf-8",
           "display.js": "text/javascript; charset=utf-8",
           "settings.js": "text/javascript; charset=utf-8"}
-MAX_BODY = 4096
+MAX_BODY = 16384
 LOG = logging.getLogger("daylight")
 
 
-def validate(value):
-    if not isinstance(value, dict) or set(value) != set(DEFAULTS):
-        raise ValueError("Provide exactly city, timezone, theme and hour_format.")
-    if any(not isinstance(v, str) for v in value.values()):
-        raise ValueError("Each setting must be text.")
-    city = value["city"].strip()
-    if not city or len(city) > 80 or not city.isprintable():
-        raise ValueError("City must be 1–80 printable characters.")
-    tz = value["timezone"].strip()
-    if not tz or len(tz) > 80 or tz.startswith(("/", ".")) or ".." in tz.split("/"):
+def valid_timezone(tz):
+    if not isinstance(tz,str) or not tz or len(tz)>80 or tz.startswith(("/", ".")) or ".." in tz.split("/"):
         raise ValueError("Enter a valid IANA timezone, e.g. America/New_York.")
     try:
         ZoneInfo(tz)
     except (ValueError, ZoneInfoNotFoundError):
         raise ValueError("Enter a valid IANA timezone, e.g. America/New_York.") from None
-    if value["theme"] not in {"after-hours", "morning-paper"}:
-        raise ValueError("Choose a supported theme.")
-    if value["hour_format"] not in {"12", "24"}:
-        raise ValueError("Choose 12-hour or 24-hour time.")
-    return {**value, "city": city, "timezone": tz}
+    return tz
+
+
+def migrate(value):
+    if not isinstance(value,dict): raise ValueError("Invalid preferences")
+    out={**DEFAULTS,**{k:v for k,v in value.items() if k in DEFAULTS}}
+    # A legacy custom label is not assumed to be the weather location.
+    if "location" not in value and (out["city"]!=LEGACY_DEFAULTS["city"] or out["timezone"]!=LEGACY_DEFAULTS["timezone"]):
+        out["location"]=None
+    return out
+
+
+def validate(value):
+    if not isinstance(value,dict) or set(value)!=set(DEFAULTS):
+        raise ValueError("Invalid preferences. Reload settings.")
+    if any(not isinstance(value[k],str) for k in ("city","timezone","theme","hour_format","units","layout")):
+        raise ValueError("Display settings must be text.")
+    city=value["city"].strip()
+    if not city or len(city)>80 or not city.isprintable():
+        raise ValueError("City must be 1–80 printable characters.")
+    tz=valid_timezone(value["timezone"].strip())
+    for key,allowed in {"theme":{"after-hours","morning-paper"},"hour_format":{"12","24"},
+                        "units":{"F","C"},"layout":{"adaptive","landscape","portrait"}}.items():
+        if value[key] not in allowed: raise ValueError("Choose a supported "+key+".")
+    location=value["location"]
+    if location is not None:
+        if not isinstance(location,dict) or set(location)!={"name","latitude","longitude","timezone"}:
+            raise ValueError("Choose a weather location from search results.")
+        name=location["name"]
+        if not isinstance(name,str) or not name.strip() or len(name)>160 or not name.isprintable(): raise ValueError("Invalid location name.")
+        for key,limit in (("latitude",90),("longitude",180)):
+            n=location[key]
+            if type(n) not in (int,float) or not math.isfinite(n) or abs(n)>limit: raise ValueError("Invalid coordinates.")
+        valid_timezone(location["timezone"])
+    for key,allowed in (("teams",BY_KEY),("news_regions",NEWS)):
+        items=value[key]
+        if not isinstance(items,list) or len(items)>len(allowed) or any(not isinstance(item,str) or item not in allowed for item in items):
+            raise ValueError("Invalid "+key+".")
+        if len(set(items))!=len(items): raise ValueError("Duplicate "+key+".")
+    return {**value,"city":city,"timezone":tz}
 
 
 class Store:
@@ -60,7 +95,7 @@ class Store:
 
     def read(self):
         with closing(self.connect()) as db:
-            return json.loads(db.execute("SELECT value FROM preferences WHERE id=1").fetchone()[0])
+            return migrate(json.loads(db.execute("SELECT value FROM preferences WHERE id=1").fetchone()[0]))
 
     def save(self, value):
         value = validate(value)
@@ -72,14 +107,15 @@ class Store:
 class Server(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, address, store, mode, trusted_ip=SUPERVISOR_IP):
+    def __init__(self, address, store, mode, trusted_ip=SUPERVISOR_IP, feeds=None):
         self.store, self.mode, self.trusted_ip = store, mode, trusted_ip
         self.csrf = secrets.token_urlsafe(32)
+        self.feeds = feeds if feeds is not None else FeedCache(store)
         super().__init__(address, Handler)
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "Daylight/0.0.2"
+    server_version = "Daylight/0.1.0"
     sys_version = ""
 
     def setup(self):
@@ -121,6 +157,12 @@ class Handler(BaseHTTPRequestHandler):
     def file(self, name, mime):
         self.send(200, (WEB / name).read_bytes(), mime)
 
+    def snapshot(self):
+        p=self.server.store.read()
+        # Public display needs presentation preferences, not selected IDs or coordinates.
+        visible={k:p[k] for k in ("city","timezone","theme","hour_format","units","layout")}
+        return {**visible, **self.server.feeds.snapshot(p)}
+
     def do_HEAD(self):
         self.do_GET()
 
@@ -134,7 +176,7 @@ class Handler(BaseHTTPRequestHandler):
                 if path == "/":
                     return self.file("display.html", "text/html; charset=utf-8")
                 if path == "/api/display":
-                    return self.json(200, self.server.store.read())
+                    return self.json(200, self.snapshot())
                 if path == "/health":
                     self.server.store.read()
                     return self.json(200, {"status": "ok"})
@@ -146,7 +188,7 @@ class Handler(BaseHTTPRequestHandler):
                 if path == "/preview/":
                     return self.file("display.html", "text/html; charset=utf-8")
                 if path == "/preview/api/display":
-                    return self.json(200, self.server.store.read())
+                    return self.json(200, self.snapshot())
                 if path in {"/preview/style.css", "/preview/display.js"}:
                     name = path.removeprefix("/preview/")
                     return self.file(name, ASSETS[name])
@@ -155,6 +197,16 @@ class Handler(BaseHTTPRequestHandler):
                 if path == "/api/settings":
                     return self.json(200, {"preferences": self.server.store.read(),
                                            "csrf": self.server.csrf})
+                if path == "/api/teams":
+                    return self.json(200, TEAMS)
+                if path == "/api/locations":
+                    query=parse_qs(urlsplit(self.path).query).get("q",[""])[0].strip()
+                    if len(query)<2 or len(query)>80 or not query.isprintable():
+                        return self.json(400,{"error":"Enter 2–80 city-name characters."})
+                    try:
+                        return self.json(200,geocode(query))
+                    except Exception:
+                        return self.json(503,{"error":"Location search is unavailable. Try again."})
                 allowed = {"style.css", "settings.js"}
             if path.startswith("/") and path[1:] in allowed:
                 return self.file(path[1:], ASSETS[path[1:]])
@@ -190,15 +242,18 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     store = Store(os.environ.get("DAYLIGHT_DATA_DIR", "/data"))
-    display = Server(("0.0.0.0", 8085), store, "display")
-    ingress = Server(("0.0.0.0", 8099), store, "ingress")
+    feeds=FeedCache(store)
+    display = Server(("0.0.0.0", 8085), store, "display", feeds=feeds)
+    ingress = Server(("0.0.0.0", 8099), store, "ingress", feeds=feeds)
     stop = threading.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stop.set())
     threads = [threading.Thread(target=s.serve_forever, daemon=True) for s in (display, ingress)]
     for thread in threads:
         thread.start()
-    LOG.info("Daylight 0.0.2 ready: display 8085, HA ingress 8099")
+    worker=threading.Thread(target=feeds.run,args=(stop,),daemon=True)
+    worker.start()
+    LOG.info("Daylight 0.1.0 ready: display 8085, HA ingress 8099")
     try:
         while not stop.wait(1):
             if not all(t.is_alive() for t in threads):

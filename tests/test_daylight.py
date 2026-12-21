@@ -8,7 +8,8 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "daylight"))
-from app import DEFAULTS, Server, Store, validate
+from app import DEFAULTS, LEGACY_DEFAULTS, Server, Store, validate
+from unittest.mock import patch
 
 
 class DaylightTest(unittest.TestCase):
@@ -56,15 +57,19 @@ class DaylightTest(unittest.TestCase):
     def test_display_and_health(self):
         self.assertIn(b'id="clock"', self.req(self.display, "/")[1])
         self.assertEqual(self.req(self.display, "/health")[0], 200)
-        self.assertEqual(json.loads(self.req(self.display, "/api/display")[1]), DEFAULTS)
+        data=json.loads(self.req(self.display, "/api/display")[1])
+        self.assertEqual(data["city"],DEFAULTS["city"])
+        self.assertEqual(data["weather"]["status"],"loading")
+        self.assertNotIn("location",data)
+        self.assertNotIn("teams",data)
 
     def test_display_is_read_only(self):
-        for path in ("/settings", "/api/settings", "/settings.js"):
+        for path in ("/settings", "/api/settings", "/settings.js", "/api/teams", "/api/locations?q=NY"):
             self.assertEqual(self.req(self.display, path)[0], 404)
         self.assertEqual(self.req(self.display, "/api/settings", DEFAULTS)[0], 404)
 
     def test_ingress_rejects_direct_and_forged_headers(self):
-        for path in ("/", "/api/settings", "/style.css"):
+        for path in ("/", "/api/settings", "/style.css", "/api/teams", "/api/locations?q=NY"):
             self.assertEqual(self.req(self.locked, path, headers={
                 "X-Forwarded-For":"172.30.32.2","X-Remote-User-Id":"fake"
             })[0], 403)
@@ -79,13 +84,15 @@ class DaylightTest(unittest.TestCase):
         changed = {**DEFAULTS, "city":"Jerusalem", "timezone":"Asia/Jerusalem",
                    "theme":"morning-paper", "hour_format":"24"}
         self.assertEqual(self.save(changed)[0], 200)
-        self.assertEqual(json.loads(self.req(self.display, "/api/display")[1]), changed)
+        data=json.loads(self.req(self.display, "/api/display")[1])
+        for key in ("city","timezone","theme","hour_format","units","layout"):
+            self.assertEqual(data[key],changed[key])
         self.assertEqual(Store(self.temp.name).read(), changed)
 
     def test_invalid_save_atomic(self):
         for invalid in ({**DEFAULTS,"timezone":"bogus"}, {**DEFAULTS,"city":""},
                         {**DEFAULTS,"theme":"bad"}, {**DEFAULTS,"hour_format":"25"},
-                        {**DEFAULTS,"extra":"bad"}, {**DEFAULTS,"city":42}):
+                        {**DEFAULTS,"extra":"bad"}, {**DEFAULTS,"city":42}, {**DEFAULTS,"teams":["NFL:BAD"]}, {**DEFAULTS,"units":"K"}, {**DEFAULTS,"location":{"name":"bad"}}):
             self.assertEqual(self.save(invalid)[0], 400)
             self.assertEqual(self.store.read(), DEFAULTS)
 
@@ -106,6 +113,26 @@ class DaylightTest(unittest.TestCase):
             self.assertEqual(self.req(self.display, path)[0], 404)
         self.assertEqual(self.req(self.admin, "/preview/api/settings")[0], 404)
         self.assertEqual(self.req(self.admin, "/preview/api/display", DEFAULTS)[0], 404)
+
+    def test_team_catalog_and_location_auth(self):
+        result=json.loads(self.req(self.admin,"/api/teams")[1])
+        self.assertEqual(len(result),124)
+        self.assertIn("NBA:NY",{t["key"] for t in result})
+        with patch("app.geocode",return_value=[DEFAULTS["location"]]) as mock:
+            self.assertEqual(self.req(self.admin,"/api/locations?q=New%20York")[0],200)
+            mock.assert_called_once_with("New York")
+        self.assertEqual(self.req(self.admin,"/api/locations?q=x")[0],400)
+
+    def test_legacy_migration_preserves_existing_settings(self):
+        legacy={**LEGACY_DEFAULTS,"city":"Jerusalem","timezone":"Asia/Jerusalem","theme":"morning-paper"}
+        with self.store.connect() as db:
+            db.execute("UPDATE preferences SET value=? WHERE id=1",(json.dumps(legacy),))
+        got=self.store.read()
+        for key,value in legacy.items(): self.assertEqual(got[key],value)
+        self.assertEqual(got["units"],"F");self.assertEqual(got["layout"],"adaptive")
+        self.assertIsNone(got["location"])
+        self.assertEqual(self.save({**got,"teams":["NBA:NY","MLB:NYY"]})[0],200)
+        self.assertEqual(Store(self.temp.name).read()["teams"],["NBA:NY","MLB:NYY"])
 
     def test_timezone(self):
         self.assertEqual(validate({**DEFAULTS,"timezone":"Asia/Jerusalem"})["timezone"], "Asia/Jerusalem")
