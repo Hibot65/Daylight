@@ -1,3 +1,7 @@
+# 0.2.5
+- Retain confirmed arrivals for four hours before hiding them, including across midnight and restarts.
+- Estimated flight timeline with moving plane icon, airport endpoints and remaining flight time; do not reach 100% until confirmed arrival. No additional flight API calls.
+
 # 0.2.4
 - Restore uninterrupted horizontal sports carousel motion; keep single-game cards stationary.
 - Make flight status more prominent and explicitly label unavailable/unknown status.

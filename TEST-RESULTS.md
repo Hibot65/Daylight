@@ -51,3 +51,9 @@ Prior v0.0.2: nine HTTP/storage tests passed; ingress preview source and read-on
 - 39 Python unit/integration tests pass, including flight status through both public display and authenticated preview APIs, key exclusion and removal on confirmed arrival.
 - Node frontend simulation passes, including uninterrupted horizontal sports carousel activation, flight status labels for in-flight/delayed/unavailable states, scheduled/revised times, last-known status and source timestamp.
 - Live AeroDataBox requests using the user's key and iPad rendering remain unverified; the browser binary is unavailable.
+
+## 0.2.5
+
+- 40 Python tests pass, including persistent four-hour arrival retention, expiry, cross-midnight cases, runway time parsing and public display status.
+- Node frontend simulation passes: time-based plane position advances with the clock, respects revised ETA and runway departure, stays below 100% until provider-confirmed arrival, and starts at origin before departure.
+- Live provider responses and actual browser/iPad visual rendering remain unverified.

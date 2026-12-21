@@ -121,3 +121,14 @@ body.display{position:fixed;inset:0;overflow:hidden}
 .settings-panel dialog::backdrop{background:#0009}
 .flight-dialog-fields{display:grid;gap:.7rem}
 .flight-dialog-actions{display:flex;justify-content:flex-end;gap:.5rem;margin-top:.75rem}
+
+/* Destination-to-destination flight timeline. No third-party images or requests. */
+.flight-progress{margin:.2rem 0 .35rem;min-width:0;padding:0 .25rem}
+.flight-progress-codes,.flight-progress-info{display:flex;justify-content:space-between;align-items:baseline;gap:.4rem}
+.flight-progress-codes{font-size:1.03rem;letter-spacing:.08em;font-variant-numeric:tabular-nums}
+.flight-progress-info{font-size:.72rem;color:var(--muted);line-height:1.2}
+.flight-progress-info span:last-child{flex:none;color:var(--accent);font-variant-numeric:tabular-nums}
+.flight-progress-track{position:relative;height:1.5rem;margin:0 .65rem}
+.flight-progress-track::before{content:"";position:absolute;top:50%;left:0;right:0;border-top:2px dashed var(--line);transform:translateY(-50%)}
+.flight-progress-fill{position:absolute;top:50%;left:0;border-top:2px solid var(--accent);transform:translateY(-50%)}
+.flight-progress-plane{position:absolute;top:50%;transform:translate(-50%,-50%) rotate(35deg);color:var(--accent);background:var(--panel);font-size:1.3rem;line-height:1.2;display:grid;place-items:center;width:1.5rem;height:1.5rem;border-radius:50%;font-family:Arial,sans-serif}

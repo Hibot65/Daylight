@@ -34,3 +34,7 @@ Weather is now one fixed current/forecast view. Live games, upcoming games and r
 ## New in 0.2.4
 
 Sports cards roll horizontally continuously without reading pauses. A single game stays stationary. Flight status is emphasized on the travel-day card, with explicit unavailable/unknown states and last update time when available.
+
+## New in 0.2.5
+
+Confirmed arrivals remain visible for four hours after the confirmation is cached. The flight timeline estimates time-based progress from departure (runway time when available) to revised or scheduled arrival, not actual geographic position. It stays at the origin before departure, stops short of completion if ETA has passed without confirmation, and reaches 100% on confirmed arrival. Flights without sufficient time/status data retain the plain route view.

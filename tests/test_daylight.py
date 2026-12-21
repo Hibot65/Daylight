@@ -79,7 +79,8 @@ class DaylightTest(unittest.TestCase):
             self.assertEqual(payload["flights"][0]["entry"]["data"],data)
             self.assertNotIn("fixture-key",raw.decode())
         cache.put(status_key(flight,True),{**data,"status":"Arrived"})
-        self.assertEqual(json.loads(self.req(self.display,"/api/display")[1])["flights"],[])
+        self.assertEqual(json.loads(self.req(self.display,"/api/display")[1])["flights"][0]["entry"]["data"]["status"],"Arrived")
+        self.assertEqual(cache.snapshot(self.store.read(),now+4*3600+5)["flights"],[])
 
     def test_display_is_read_only(self):
         for path in ("/settings", "/api/settings", "/settings.js", "/api/teams", "/api/locations?q=NY"):

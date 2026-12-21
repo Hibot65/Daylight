@@ -114,6 +114,7 @@ def track(f):
 
 # Public flight identifiers only. Passenger names never enter provider calls.
 FLIGHT_INTERVAL=1800
+ARRIVAL_HOLD=4*3600
 def status_key(f, keyed):
     return "flight-status:"+("aero:" if keyed else "adsb:")+f["number"]+":"+f["date"]
 
@@ -137,7 +138,7 @@ def movement(m):
         return value
     return {"airport":str(airport.get("iata") or airport.get("icao") or "—")[:4],
             "city":str(airport.get("municipalityName") or airport.get("shortName") or airport.get("name") or "")[:80],
-            "scheduled":ts("scheduledTime"),"revised":ts("revisedTime")}
+            "scheduled":ts("scheduledTime"),"revised":ts("revisedTime"),"runway":ts("runwayTime")}
 
 def parse_flight_status(raw, flight_date):
     if not isinstance(raw,list): raise ValueError("Unexpected flight response")

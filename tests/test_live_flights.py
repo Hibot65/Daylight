@@ -15,6 +15,7 @@ class Tests(unittest.TestCase):
             data=live_flight("LY001",F["date"],"test-key")
             self.assertEqual(data["status"],"EnRoute")
             self.assertEqual(data["arrival"]["revised"],"2026-12-21 07:00-05:00")
+            self.assertEqual(parse_flight_status([{**ROW,"departure":{**ROW["departure"],"runwayTime":{"local":"2026-12-21 01:15+02:00"}}}],F["date"])["departure"]["runway"],"2026-12-21 01:15+02:00")
             self.assertEqual(req.call_args.args[1]["dateLocalRole"],"Departure")
             self.assertNotIn("Mom",str(req.call_args))
         self.assertEqual(parse_flight_status([ROW,ROW],F["date"])["status"],"Ambiguous")
@@ -30,8 +31,19 @@ class Tests(unittest.TestCase):
                 self.assertEqual(len(list(c.new_flight_jobs(p,NOW,True))),1)
                 self.assertEqual(len(list(c.new_flight_jobs(p,NOW+1801))),1)
                 c.put(status_key(F,True),{"status":"Arrived"})
-                self.assertEqual(c.snapshot(p,NOW)["flights"],[])
+                self.assertEqual(c.snapshot(p,NOW)["flights"][0]["entry"]["data"]["status"],"Arrived")
+                self.assertEqual(len(c.snapshot(p,NOW+4*3600-1)["flights"]),1)
+                self.assertEqual(c.snapshot(p,NOW+4*3600)["flights"],[])
                 self.assertEqual(list(c.new_flight_jobs(p,NOW,True)),[])
+                # Reopen the persistent database: do not restart the arrival timer.
+                self.assertEqual(FeedCache(Store(d)).snapshot(p,NOW+4*3600)["flights"],[])
+    def test_arrival_hold_crosses_midnight(self):
+        late=datetime(2026,12,24,4,30,tzinfo=timezone.utc).timestamp()
+        with tempfile.TemporaryDirectory() as d,patch("feeds.time.time",return_value=late):
+            c=FeedCache(Store(d));p={**DEFAULTS,"flights":[F],"flight_api_key":"test-key"}
+            c.put(status_key(F,True),{"status":"Arrived"})
+            self.assertEqual(len(c.snapshot(p,late+3*3600)["flights"]),1)
+            self.assertEqual(c.snapshot(p,late+4*3600)["flights"],[])
     def test_shared_and_validation(self):
         p={**DEFAULTS,"flights":[F,{**F,"passenger":"Dad"}],"flight_api_key":"test-key"}
         self.assertEqual(validate(p)["flights"],p["flights"])

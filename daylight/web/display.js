@@ -209,6 +209,39 @@ function renderAlerts(){
 function formatFlightTime(value,zone){
   return new Intl.DateTimeFormat("en-US",{timeZone:zone,month:"short",day:"numeric",hour:"numeric",minute:"2-digit",hourCycle:preferences.hour_format==="24"?"h23":"h12",timeZoneName:"short"}).format(new Date(value*1000));
 }
+// Time-based estimate, not geographic aircraft position; only provider-confirmed
+// in-flight statuses advance the plane, and only confirmed arrival reaches 100%.
+function flightEpoch(value){
+  if(typeof value!=="string"||!/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value))return NaN;
+  return Date.parse(value.replace(" ","T"))/1000;
+}
+function timeRemaining(seconds){
+  const minutes=Math.max(1,Math.ceil(seconds/60));
+  const hours=Math.floor(minutes/60),mins=minutes%60;
+  return (hours?hours+"h ":"")+(mins||!hours?mins+"m":"");
+}
+function flightProgress(d,now=Date.now()/1000){
+  const dep=d.departure||{},arr=d.arrival||{};
+  const firstValid=(...values)=>values.map(flightEpoch).find(Number.isFinite);
+  const start=firstValid(dep.runway,dep.revised,dep.scheduled),end=firstValid(arr.revised,arr.scheduled);
+  const landed=d.status==="Arrived",active=["Departed","EnRoute","Approaching"].includes(d.status);
+  const waiting=["Expected","Delayed","CheckIn","Boarding","GateClosed"].includes(d.status);
+  if(!landed&&(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||(!active&&!waiting)))return null;
+  const fraction=landed?1:active?Math.max(0,Math.min(.99,(now-start)/(end-start))):0;
+  const percent=Math.round(fraction*100);
+  const label=landed?"Landed · arrival confirmed":waiting?"Awaiting departure":now>=end?"ETA passed · awaiting confirmation":"Est. "+timeRemaining(end-now).trim()+" remaining";
+  const panel=element("div",undefined,"flight-progress");
+  const codes=element("div",undefined,"flight-progress-codes");
+  codes.append(element("strong",dep.airport||"—"),element("strong",arr.airport||"—"));
+  const track=element("div",undefined,"flight-progress-track");
+  const fill=element("span",undefined,"flight-progress-fill");fill.style.width=(fraction*100)+"%";
+  const plane=element("span","✈︎","flight-progress-plane");plane.style.left=(fraction*100)+"%";plane.setAttribute("aria-hidden","true");
+  track.append(fill,plane);track.setAttribute("aria-hidden","true");
+  const info=element("div",undefined,"flight-progress-info");
+  info.append(element("span",label),element("span",landed?"100%":active?"~"+percent+"%":""));
+  panel.append(codes,track,info);
+  return panel;
+}
 function renderExtras(){
   const z=preferences.shabbat, panel=get("shabbat-panel"), target=get("shabbat-content");
   panel.hidden=!z;target.replaceChildren();
@@ -226,10 +259,10 @@ function renderExtras(){
   for(const flight of active){
     const row=element("div",undefined,"flight-card");
     const e=flight.entry||{},d=e.data||{};
-    const labels={Expected:"Scheduled",EnRoute:"In flight",Departed:"Departed",CheckIn:"Check-in",Boarding:"Boarding",GateClosed:"Gate closed",Delayed:"Delayed",Approaching:"Approaching",Canceled:"Cancelled",Diverted:"Diverted",CanceledUncertain:"Possible cancellation",Unknown:"Status unknown",NotFound:"No matching flight",Ambiguous:"Multiple matching flights",RouteOnly:"Route only · no confirmed status",GroundSighting:"Aircraft sighted on ground · unconfirmed",AirborneSighting:"Aircraft sighted airborne · unconfirmed"};
+    const labels={Arrived:"Arrived",Expected:"Scheduled",EnRoute:"In flight",Departed:"Departed",CheckIn:"Check-in",Boarding:"Boarding",GateClosed:"Gate closed",Delayed:"Delayed",Approaching:"Approaching",Canceled:"Cancelled",Diverted:"Diverted",CanceledUncertain:"Possible cancellation",Unknown:"Status unknown",NotFound:"No matching flight",Ambiguous:"Multiple matching flights",RouteOnly:"Route only · no confirmed status",GroundSighting:"Aircraft sighted on ground · unconfirmed",AirborneSighting:"Aircraft sighted airborne · unconfirmed"};
     row.append(element("strong",flight.passenger+" · "+flight.number+(d.airline?" · "+d.airline:""),"ambient-title"));
     const route=(d.departure?.airport||"—")+" → "+(d.arrival?.airport||"—");
-    row.append(element("div",route,"flight-route"));
+    row.append(flightProgress(d)||element("div",route,"flight-route"));
     const wall=t=>t?String(t).slice(0,10)+" · "+localWallTime(t):"—";
     for(const [label,m] of [["Departure",d.departure],["Arrival",d.arrival]]){
       if(m?.scheduled||m?.revised){

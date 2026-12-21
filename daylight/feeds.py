@@ -21,7 +21,7 @@ from urllib.error import HTTPError, URLError
 from xml.etree import ElementTree as ET
 from catalog import team_key
 from market import market_state
-from extensions import shabbat_friday, shabbat, stock, flight_active, flight_key, track, window, status_key, flight_day, live_flight, free_flight, FLIGHT_INTERVAL
+from extensions import shabbat_friday, shabbat, stock, flight_active, flight_key, track, window, status_key, flight_day, live_flight, free_flight, FLIGHT_INTERVAL, ARRIVAL_HOLD
 
 LOG = logging.getLogger("daylight.feeds")
 LEAGUES = {"NBA":"basketball/nba","NFL":"football/nfl","MLB":"baseball/mlb","NHL":"hockey/nhl"}
@@ -42,7 +42,7 @@ class NoRedirect(HTTPRedirectHandler):
 
 def request(url, params=None, is_json=True, extra_headers=None):
     if params: url += "?" + urlencode(params)
-    req = Request(url, headers={"User-Agent":"Daylight/0.2.4 (personal home dashboard)",
+    req = Request(url, headers={"User-Agent":"Daylight/0.2.5 (personal home dashboard)",
                                "Accept":"application/json" if is_json else "application/rss+xml, application/xml, text/xml", "Accept-Encoding":"gzip", **(extra_headers or {})})
     # A credential must never follow an HTTP redirect to a different host.
     open_request=build_opener(NoRedirect()).open if extra_headers else urlopen
@@ -498,7 +498,12 @@ class FeedCache:
             entry=self.get(status_key(f,bool(p.get("flight_api_key"))),FLIGHT_INTERVAL)
             d=entry["data"] or {}
             days=flight_day(f,p["timezone"],now,d)
-            if days<0 or days>2 or (not p.get("flight_api_key") and days>0) or d.get("status")=="Arrived" or (days>0 and d.get("status")=="Canceled"): continue
+            if d.get("status")=="Arrived":
+                # The cached confirmation time persists across restarts. No further
+                # provider requests are needed, and a cross-midnight arrival stays visible.
+                if entry["updated"] is None or now-entry["updated"]>=ARRIVAL_HOLD: continue
+                entry={**entry,"status":"fresh","error":None}
+            elif days<0 or days>2 or (not p.get("flight_api_key") and days>0) or (days>0 and d.get("status")=="Canceled"): continue
             flights.append({**f,"entry":entry})
         return {"flights":flights,"shabbat":zmanim,"stocks":stocks,"market_state":market_state(now),"flight":flight,"weather":w,"news":{"items":headlines,"sections":sections},
                 "sports":{"live":live,"upcoming":upcoming,"recent":recent,"leagues":leagues}}
