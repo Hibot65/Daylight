@@ -5,7 +5,7 @@
 3. Search for a city and choose the exact location; edit the display name/timezone if needed. Fahrenheit/mph default, Celsius/km/h optional.
 4. Select a theme, layout and news coverage. Search your favorite NBA/NFL/MLB/NHL teams and tap suggestions to add them. Tap a selected team to remove it. Save.
 5. Choose Open Display to preview via Home Assistant, or open http://YOUR-HA-LAN-IP:8085/ on a dedicated browser (substitute the Pi's real IP and mapped port).
-6. Changes appear within 15 seconds while connected. Allow up to a few minutes for initial external data retrieval. Weather/news update every 10 minutes, live sports every minute; schedules and recaps every 10 minutes. All sections remain visible in portrait and landscape; individual lists rotate and the complete dashboard fits the window.
+6. Changes appear within 15 seconds while connected. Allow up to a few minutes for initial external data retrieval. Weather updates every 10 minutes, news every 15 minutes, live sports every minute; schedules and recaps every 10 minutes. All sections remain visible in portrait and landscape; individual lists rotate and the complete dashboard fits the window.
 7. Use **Sync everything now** to re-fetch all saved sources. The Data connection panel shows specific failures. If weather is missing after upgrading a custom legacy clock location, choose a location. If a provider fails, cached information is labeled stale or the section shows unavailable. No fake data is shown. Sports uses single-date ESPN scoreboards with a local day cache; ESPN endpoints are unofficial, and news excerpts are publisher-generated rather than AI summaries.
 8. If direct display access over Tailscale fails, use authenticated Open Display or your LAN while at home.
 9. Settings and cache are stored in /data/preferences.sqlite3. Back up Daylight before uninstalling. Do not expose the unauthenticated display port via WAN forwarding. Settings ingress port 8099 is unpublished.
@@ -16,3 +16,7 @@ Weather calls send coordinates to Open-Meteo, city searches send the typed query
 ## New in 0.2.0
 
 Choose popular or custom comma-separated stock symbols (empty hides the tile). Shabbat times follow the searched weather city; set local candle lighting and Havdalah conventions. Add one flight, optionally use free route lookup, and enter scheduled departure and arrival with airport-local timezones. Live sightings are opt-in and are not airline-confirmed status. The displayed itinerary is visible to trusted LAN viewers; route lookup and tracking send public flight identifiers to external providers. See README for expiry behavior and limitations. Current weather and forecast alternate in one tile; news advances vertically.
+
+## New in 0.2.1
+
+Markets scroll horizontally; headlines and sports continuously scroll vertically inside their available columns. Open Carousel speeds in settings to independently adjust the three scrolling speeds and weather flip interval. Up to 25 dated stories per enabled region, limited to 48 hours old and refreshed every 15 minutes. All settings groups are collapsible.

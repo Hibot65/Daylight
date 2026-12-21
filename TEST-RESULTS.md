@@ -27,3 +27,9 @@ Prior v0.0.2: nine HTTP/storage tests passed; ingress preview source and read-on
 - 31 Python unittest cases pass, including preference migration, stock calculation, Hebcal location/conventions, route lookup and flight expiry with mocked provider data.
 - Node simulated frontend smoke test covers weather flip, news rotation, market/Shabbat/flight tiles, editable settings and existing features.
 - Added optional Chromium fixture test across five viewport sizes; unable to launch Chromium in this execution environment (installed launcher has no browser binary). Actual rendered layout, live provider responses and Home Assistant/Pi installation remain unverified.
+
+## 0.2.1
+
+- 32 Python tests passed, including long RSS queues (75 default-region fixture stories), 15-minute refresh intervals, age filtering, migration and speed validation.
+- Node simulated frontend test passed: duplicated looping carousel tracks, unchanged news track on polling, speed persistence, weather flip, existing settings and display.
+- Optional Chromium smoke tests updated for collapsible settings and animation; browser binary remains unavailable in this environment. Actual iPad display and source connectivity not verified.

@@ -40,6 +40,22 @@ class FeedTests(unittest.TestCase):
         self.assertEqual(items[0]["summary"],"Facts here. Another fact.")
         self.assertEqual(items[0]["source"],"BBC News")
         with self.assertRaises(ValueError):parse_news(b"<!DOCTYPE foo><rss/>","US","BBC",NOW)
+    def test_long_fresh_news_and_interval(self):
+        from feeds import NEWS_LIMIT, NEWS_MAX_AGE
+        from email.utils import formatdate
+        date=formatdate(NOW-3600,usegmt=True)
+        old=formatdate(NOW-NEWS_MAX_AGE-1,usegmt=True)
+        items="".join(f"<item><title>Headline {i}</title><description>Story summary {i}.</description><pubDate>{date}</pubDate></item>" for i in range(40))
+        xml=("<rss><channel>"+items+f"<item><title>Expired</title><description>Old news.</description><pubDate>{old}</pubDate></item></channel></rss>").encode()
+        stories=parse_news(xml,"US","BBC",NOW)
+        self.assertEqual(len(stories),NEWS_LIMIT)
+        with tempfile.TemporaryDirectory() as d:
+            c=FeedCache(Store(d))
+            p={**DEFAULTS,"news_regions":["US","Israel","World"]}
+            for region in p["news_regions"]:
+                c.put("news:"+region,[{**item,"title":region+" "+item["title"],"region":region} for item in stories])
+            self.assertEqual(len(c.snapshot(p,NOW)["news"]["items"]),75)
+            self.assertEqual([interval for key,interval,*_ in c.jobs(p) if key.startswith("news:")],[900,900,900])
     def test_sports_aliases_and_margin(self):
         self.assertEqual(team_key("NBA",{"abbreviation":"NYK"}),"NBA:NY")
         a=parse_scores({"events":[event("x",-100,"post",True),event("bad",100,"pre",name="STATUS_POSTPONED")]},"NBA")

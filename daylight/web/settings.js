@@ -1,4 +1,5 @@
 "use strict";
+const speeds=["market_speed","news_speed","sports_speed","weather_seconds"];
 const fields=["city","timezone","theme","hour_format","units","layout","candle_minutes","havdalah_rule"];
 const get=id=>document.getElementById(id);
 const form=get("preferences"), status=get("status"), save=get("save");
@@ -94,6 +95,7 @@ function flightValue(){
 }
 function show(p){
   for(const key of fields)get(key).value=p[key];
+  for(const key of speeds)get(key).value=p[key];
   weatherLocation=p.location;selected=[...p.teams];
   get("stocks").value=(p.stocks||popular).join(", ");
   get("shabbat_enabled").checked=p.shabbat_enabled!==false;
@@ -109,11 +111,13 @@ async function load(){
     save.disabled=false;get("sync-all").disabled=false;status.textContent="Ready";readStatus();
   }catch(error){status.textContent=error.message;}
 }
+form.addEventListener("invalid",e=>{const section=e.target.closest("details");if(section)section.open=true;},true);
 form.addEventListener("submit",async e=>{
   e.preventDefault();if(!csrf)return;
   save.disabled=true;status.textContent="Saving…";
   try{
     const values=Object.fromEntries(fields.map(key=>[key,get(key).value]));
+    for(const key of speeds)values[key]=Number(get(key).value);
     new Intl.DateTimeFormat("en-US",{timeZone:values.timezone.trim()});
     Object.assign(values,{stocks:[...new Set(get("stocks").value.toUpperCase().split(/[ ,;]+/).filter(Boolean))],flight:flightValue(),shabbat_enabled:get("shabbat_enabled").checked,location:weatherLocation,teams:selected,news_regions:regionInputs().filter(e=>e.checked).map(e=>e.value)});
     const r=await fetch("api/settings",{method:"POST",headers:{"Content-Type":"application/json","X-Daylight-CSRF":csrf},body:JSON.stringify(values)});

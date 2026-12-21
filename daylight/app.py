@@ -27,7 +27,7 @@ DEFAULT_LOCATION = {"name":"New York, United States","latitude":40.7143,"longitu
                     "timezone":"America/New_York"}
 DEFAULTS = {**LEGACY_DEFAULTS, "location":DEFAULT_LOCATION, "units":"F",
             "layout":"adaptive", "news_regions":["US","Israel","World"], "teams":[], "stocks":POPULAR, "flight":None, "shabbat_enabled":True,
-            "candle_minutes":"auto", "havdalah_rule":"nightfall"}
+            "candle_minutes":"auto", "havdalah_rule":"nightfall", "market_speed":45, "news_speed":18, "sports_speed":22, "weather_seconds":12}
 ASSETS = {"style.css": "text/css; charset=utf-8",
           "display.js": "text/javascript; charset=utf-8",
           "settings.js": "text/javascript; charset=utf-8"}
@@ -81,6 +81,9 @@ def validate(value):
         if not isinstance(items,list) or len(items)>len(allowed) or any(not isinstance(item,str) or item not in allowed for item in items):
             raise ValueError("Invalid "+key+".")
         if len(set(items))!=len(items): raise ValueError("Duplicate "+key+".")
+    for key,lo,hi in (("market_speed",10,100),("news_speed",8,60),("sports_speed",8,60),("weather_seconds",5,120)):
+        if type(value[key]) is not int or not lo<=value[key]<=hi:
+            raise ValueError("Invalid carousel speed.")
     stocks=value["stocks"]
     if not isinstance(stocks,list) or len(stocks)>20 or any(not isinstance(x,str) or not SYMBOL.fullmatch(x) for x in stocks) or len(set(stocks))!=len(stocks):
         raise ValueError("Enter up to 20 unique stock symbols.")
@@ -139,7 +142,7 @@ class Server(ThreadingHTTPServer):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "Daylight/0.2.0"
+    server_version = "Daylight/0.2.1"
     sys_version = ""
 
     def setup(self):
@@ -184,7 +187,7 @@ class Handler(BaseHTTPRequestHandler):
     def snapshot(self):
         p=self.server.store.read()
         # Public display needs presentation preferences, not selected IDs or coordinates.
-        visible={k:p[k] for k in ("city","timezone","theme","hour_format","units","layout")}
+        visible={k:p[k] for k in ("city","timezone","theme","hour_format","units","layout","market_speed","news_speed","sports_speed","weather_seconds")}
         return {**visible, **self.server.feeds.snapshot(p)}
 
     def do_HEAD(self):
@@ -290,7 +293,7 @@ def main():
         thread.start()
     worker=threading.Thread(target=feeds.run,args=(stop,),daemon=True)
     worker.start()
-    LOG.info("Daylight 0.2.0 ready: display 8085, HA ingress 8099")
+    LOG.info("Daylight 0.2.1 ready: display 8085, HA ingress 8099")
     try:
         while not stop.wait(1):
             if not all(t.is_alive() for t in threads):

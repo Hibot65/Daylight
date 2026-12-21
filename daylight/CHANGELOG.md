@@ -1,3 +1,9 @@
+# 0.2.1
+- Continuous looping horizontal market ticker and vertical news/sports carousels with independent speed settings.
+- News and sports lanes stretch into available screen space; full-window fit preserved.
+- Every enabled news feed refreshes every 15 minutes, up to 25 recent stories per region (48-hour age limit).
+- Collapsible settings categories and adjustable weather flip duration.
+
 # 0.2.0
 - Add rotating market quotes with popular default symbols and editable watchlist.
 - Add Hebcal Shabbat candle lighting, Havdalah and parasha for the selected city, with editable minhag options.

@@ -31,12 +31,14 @@ NEWS = {
  "Business":("BBC News","https://feeds.bbci.co.uk/news/business/rss.xml"),
  "Technology":("BBC News","https://feeds.bbci.co.uk/news/technology/rss.xml"),
 }
-INTERVALS = {"weather":600,"news":600,"sports":60}
+INTERVALS = {"weather":600,"news":900,"sports":60}
+NEWS_LIMIT = 25
+NEWS_MAX_AGE = 48 * 3600
 MAX_BYTES = 8 * 1024 * 1024
 
 def request(url, params=None, is_json=True):
     if params: url += "?" + urlencode(params)
-    req = Request(url, headers={"User-Agent":"Daylight/0.2.0 (personal home dashboard)",
+    req = Request(url, headers={"User-Agent":"Daylight/0.2.1 (personal home dashboard)",
                                "Accept":"application/json" if is_json else "application/rss+xml, application/xml, text/xml", "Accept-Encoding":"gzip"})
     with urlopen(req, timeout=15) as response:
         if not response.geturl().startswith("https://"):
@@ -111,15 +113,15 @@ def parse_news(xml, region, source, now=None):
     # Avoid entity expansion / externally sourced entities; RSS needs neither.
     if re.search(br"<!\s*(DOCTYPE|ENTITY)",xml,re.I): raise ValueError("Unsafe XML")
     root=ET.fromstring(xml); items=[]
-    for item in root.findall(".//item")[:30]:
+    for item in root.findall(".//item")[:100]:
         title=plain(item.findtext("title"))
         description=short(item.findtext("description"))
         date=stamp(item.findtext("pubDate"))
-        if not title or not description or (date and now-date>3*86400): continue
+        if not title or not description or (not date or now-date>NEWS_MAX_AGE or date>now+300): continue
         if re.search(r"^(opinion|editorial|analysis|podcast|watch|listen)\s*[:|–—]",title,re.I): continue
         if title.casefold()==description.casefold(): continue
         items.append({"title":title[:220],"summary":description,"source":source,"region":region,"published":date})
-    return items[:8]
+    return sorted(items,key=lambda item:item["published"],reverse=True)[:NEWS_LIMIT]
 
 def news(region):
     source,url=NEWS[region]
@@ -294,7 +296,7 @@ class FeedCache:
     def jobs(self,p):
         key=self.weather_key(p)
         if key: yield key,600,weather,(p["location"],p["units"])
-        for region in p["news_regions"]: yield "news:"+region,600,news,(region,)
+        for region in p["news_regions"]: yield "news:"+region,INTERVALS["news"],news,(region,)
         # League-wide scoreboards, never a request containing favorite team IDs.
         leagues=sorted({key.split(":")[0] for key in p["teams"]})
         for league in leagues:
@@ -380,17 +382,17 @@ class FeedCache:
         stories=[]; seen=set()
         sections=[]
         for region in p["news_regions"]:
-            entry=self.get("news:"+region,600)
+            entry=self.get("news:"+region,INTERVALS["news"])
             sections.append({"region":region,"status":entry["status"],"updated":entry["updated"]})
             unique=[]
             for item in entry["data"] or []:
-                if item["published"] and now-item["published"]>3*86400: continue
+                if not item["published"] or now-item["published"]>NEWS_MAX_AGE or item["published"]>now+300: continue
                 fingerprint=re.sub(r"[^a-z0-9]","",item["title"].casefold())
                 if fingerprint in seen: continue
                 seen.add(fingerprint); unique.append(item)
-            stories.append(unique[:3])
+            stories.append(sorted(unique,key=lambda item:item["published"],reverse=True)[:NEWS_LIMIT])
         # Round robin across regions, keeping each publisher's order.
-        headlines=[group[i] for i in range(3) for group in stories if len(group)>i]
+        headlines=[group[i] for i in range(NEWS_LIMIT) for group in stories if len(group)>i]
         games=[]; leagues=[]
         chosen=set(p["teams"])
         for league in sorted({key.split(":")[0] for key in chosen}):

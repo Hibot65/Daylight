@@ -15,9 +15,9 @@ F={"number":"LY001","origin":"TLV","destination":"JFK","departure":"2026-12-21T0
 class Tests(unittest.TestCase):
     def test_migrate_and_validate(self):
         p=migrate({"city":"New York","timezone":"America/New_York"})
-        self.assertIn("NVDA",p["stocks"]);self.assertTrue(p["shabbat_enabled"])
+        self.assertIn("NVDA",p["stocks"]);self.assertEqual(p["news_speed"],18);self.assertTrue(p["shabbat_enabled"])
         self.assertEqual(validate({**DEFAULTS,"flight":F})["flight"],F)
-        for override in ({"stocks":["../x"]},{"stocks":["AAPL","AAPL"]},{"flight":{**F,"arrival":"2026-12-20T06:00"}},{"flight":{**F,"tracking":True,"callsign":""}},{"candle_minutes":"90"}):
+        for override in ({"stocks":["../x"]},{"stocks":["AAPL","AAPL"]},{"flight":{**F,"arrival":"2026-12-20T06:00"}},{"flight":{**F,"tracking":True,"callsign":""}},{"candle_minutes":"90"},{"news_speed":0},{"market_speed":"45"},{"weather_seconds":121}):
             with self.assertRaises(ValueError): validate({**DEFAULTS,**override})
     def test_shabbat(self):
         friday=date(2026,12,25)
