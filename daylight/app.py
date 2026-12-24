@@ -10,12 +10,13 @@ import secrets
 import signal
 import sqlite3
 import threading
-from contextlib import closing
+from contextlib import closing, contextmanager, nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from version import VERSION
 from catalog import TEAMS, BY_KEY
 from feeds import FeedCache, NEWS, LEAGUES, geocode, explain_error
 from extensions import POPULAR, SYMBOL, FLIGHT, AIRPORT, CALLSIGN, route_lookup, window
@@ -132,21 +133,48 @@ class Store:
         directory = Path(directory)
         directory.mkdir(parents=True, exist_ok=True)
         self.path = directory / "preferences.sqlite3"
-        with closing(self.connect()) as db, db:
+        self.write_lock = threading.RLock()
+        # Change journal mode once, before starting HTTP listeners or feed workers.
+        with self.write_lock, closing(self.connect()) as db:
+            self.wal = db.execute("PRAGMA journal_mode=WAL").fetchone()[0].lower() == "wal"
+        if not self.wal:
+            LOG.warning("SQLite WAL unavailable; serializing reads and writes")
+        with self.write() as db:
             db.execute("CREATE TABLE IF NOT EXISTS preferences (id INTEGER PRIMARY KEY CHECK (id = 1), value TEXT NOT NULL)")
             db.execute("INSERT OR IGNORE INTO preferences VALUES (1, ?)", (json.dumps(DEFAULTS),))
 
     def connect(self):
-        return sqlite3.connect(self.path, timeout=5)
+        db = sqlite3.connect(self.path, timeout=15)
+        try:
+            db.execute("PRAGMA busy_timeout=15000")
+        except BaseException:
+            db.close()
+            raise
+        return db
+
+    @contextmanager
+    def reader(self):
+        # WAL permits concurrent readers; rollback mode needs the shared lock.
+        with (nullcontext() if self.wal else self.write_lock), closing(self.connect()) as db:
+            yield db
+
+    @contextmanager
+    def write(self):
+        # A single in-process writer; never hold this lock during a network request.
+        with self.write_lock, closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            yield db
 
     def read(self):
-        with closing(self.connect()) as db:
-            return migrate(json.loads(db.execute("SELECT value FROM preferences WHERE id=1").fetchone()[0]))
+        with self.reader() as db:
+            raw = db.execute("SELECT value FROM preferences WHERE id=1").fetchone()[0]
+        return migrate(json.loads(raw))
 
     def save(self, value):
         value = validate(value)
-        with closing(self.connect()) as db, db:
-            db.execute("UPDATE preferences SET value=? WHERE id=1", (json.dumps(value),))
+        raw = json.dumps(value)
+        with self.write() as db:
+            db.execute("UPDATE preferences SET value=? WHERE id=1", (raw,))
         return value
 
 
@@ -161,7 +189,7 @@ class Server(ThreadingHTTPServer):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "Daylight/0.2.7"
+    server_version = f"Daylight/{VERSION}"
     sys_version = ""
 
     def setup(self):
@@ -225,7 +253,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.json(200, self.snapshot())
                 if path == "/health":
                     self.server.store.read()
-                    return self.json(200, {"status": "ok"})
+                    return self.json(200, {"status": "ok", "version": VERSION})
                 allowed = {"style.css", "display.js"}
             else:
                 # Authenticated display preview. Reuse the same HTML, assets and
@@ -242,7 +270,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.file("settings.html", "text/html; charset=utf-8")
                 if path == "/api/settings":
                     return self.json(200, {"preferences": self.server.store.read(),
-                                           "csrf": self.server.csrf})
+                                           "csrf": self.server.csrf, "version": VERSION})
                 if path == "/api/teams":
                     return self.json(200, TEAMS)
                 if path == "/api/status":
@@ -299,7 +327,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     store = Store(os.environ.get("DAYLIGHT_DATA_DIR", "/data"))
     feeds=FeedCache(store)
     display = Server(("0.0.0.0", 8085), store, "display", feeds=feeds)
@@ -312,11 +340,11 @@ def main():
         thread.start()
     worker=threading.Thread(target=feeds.run,args=(stop,),daemon=True)
     worker.start()
-    LOG.info("Daylight 0.2.7 ready: display 8085, HA ingress 8099")
+    LOG.info("Daylight %s ready: display 8085, HA ingress 8099", VERSION)
     try:
         while not stop.wait(1):
-            if not all(t.is_alive() for t in threads):
-                raise RuntimeError("A listener stopped")
+            if not all(t.is_alive() for t in [*threads, worker]):
+                raise RuntimeError("A listener or feed worker stopped")
     finally:
         for server in (display, ingress):
             server.shutdown()

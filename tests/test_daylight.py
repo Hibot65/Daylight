@@ -9,7 +9,7 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "daylight"))
-from app import DEFAULTS, LEGACY_DEFAULTS, Server, Store, validate
+from app import DEFAULTS, LEGACY_DEFAULTS, Server, Store, validate, VERSION
 from unittest.mock import patch
 
 
@@ -57,7 +57,10 @@ class DaylightTest(unittest.TestCase):
 
     def test_display_and_health(self):
         self.assertIn(b'id="clock"', self.req(self.display, "/")[1])
-        self.assertEqual(self.req(self.display, "/health")[0], 200)
+        code,raw=self.req(self.display, "/health")
+        self.assertEqual(code,200)
+        self.assertEqual(json.loads(raw),{"status":"ok","version":VERSION})
+        self.assertEqual(json.loads(self.req(self.admin,"/api/settings")[1])["version"],VERSION)
         data=json.loads(self.req(self.display, "/api/display")[1])
         self.assertEqual(data["city"],DEFAULTS["city"])
         self.assertEqual(data["weather"]["status"],"loading")

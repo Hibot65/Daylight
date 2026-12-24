@@ -46,3 +46,9 @@ On the Horizon always remains visible, even after the last flight expires. The e
 ## New in 0.2.7
 
 Stocks run across the top. Clock, weather, Shabbat, flights and headlines form the left overview; the larger right column contains sports. Portrait windows stack the panels. Under Sports · teams & leagues, select an entire league or individual favorites, or both. Same-day upcoming games show minutes until scheduled start in the dashboard timezone. Other games retain the weekday and local time.
+
+## New in 0.2.8
+
+This reliability release preserves your settings and cached data. Its Docker build no longer needs a separate package-server request. The database uses WAL and serialized writes; live feeds have separate workers from slower schedule fetches. Rate-limited feeds wait before retrying, even if you request a manual sync. Data connection shows the date and time of the last cache update and distinguishes local database errors from provider responses.
+
+Update through the Home Assistant app store. Check the version on the app information page and the startup log (`Daylight 0.2.8 ready`). If the app still reports 0.2.6 or 0.2.7, inspect Settings → System → Logs → Supervisor immediately after attempting the update, and report the build/install error. Keep the old app installed and retain your backup; do not delete its data.

@@ -1,3 +1,11 @@
+# 0.2.8
+- Simplify the local Docker build: use the multi-architecture Python base directly, with no additional package downloads. Verify dependencies and the release manifest during image build.
+- Use the add-on manifest as the single application version source; include the version in the health endpoint and startup log.
+- Enable SQLite WAL, use a 15-second busy timeout, serialize writes, close connections and make flight quota transactions atomic. Preserve all saved settings and cached data in place.
+- Isolate slow sports schedule requests and keep per-feed retry deadlines; rate-limited feeds respect backoff even during manual sync.
+- Timestamp logs, distinguish local storage failures from provider failures and show full cache update timestamps in settings.
+- Keep all 0.2.7 layout, sports and flight features.
+
 # 0.2.7
 - Move compact stock ticker to the top, compact weather alongside the clock, and enlarge the sports column. Remove redundant display section titles while preserving sports lane labels and provider status.
 - Follow entire NBA, NFL, MLB or NHL leagues as well as individual teams, without duplicate games or duplicate league requests.

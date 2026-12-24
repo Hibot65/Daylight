@@ -153,7 +153,7 @@ async function load(){
     const [r,t]=await Promise.all([fetch("api/settings",{cache:"no-store"}),fetch("api/teams",{cache:"no-store"})]);
     if(!r.ok||!t.ok)throw Error("Open settings through Home Assistant.");
     const data=await r.json();catalog=await t.json();csrf=data.csrf;show(data.preferences);
-    save.disabled=false;get("sync-all").disabled=false;get("sync-flights").disabled=false;status.textContent="Ready";readStatus();
+    save.disabled=false;get("sync-all").disabled=false;get("sync-flights").disabled=false;status.textContent=data.version?"Ready · Daylight "+data.version:"Ready";readStatus();
   }catch(error){status.textContent=error.message;}
 }
 form.addEventListener("invalid",e=>{const section=e.target.closest("details");if(section)section.open=true;},true);
@@ -178,7 +178,7 @@ async function readStatus(){
       const line=node("div",undefined,"provider-row");
       const statusLabel={fresh:"Up to date",stale:"Last known data",unavailable:"Unavailable",loading:"Waiting for data",configure:"Set up in settings",closed:"Market closed"}[row.status]||row.status;
       line.append(node("strong",row.name),node("span",(row.syncing?"Syncing · ":"")+statusLabel+(row.error?" · "+row.error:""),"muted"));
-      if(row.updated)line.append(node("small","Last successful sync: "+new Date(row.updated*1000).toLocaleTimeString()));
+      if(row.updated)line.append(node("small","Last data update: "+new Date(row.updated*1000).toLocaleString()));
       target.append(line);
     }
   }catch{/* Keep last visible diagnostics if connection drops. */}

@@ -10,7 +10,6 @@ import time
 import sqlite3
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from email.utils import parsedate_to_datetime
@@ -19,6 +18,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError, URLError
 from xml.etree import ElementTree as ET
+from version import VERSION
 from catalog import team_key
 from market import market_state
 from extensions import shabbat_friday, shabbat, stock, flight_active, flight_key, track, window, status_key, flight_day, live_flight, free_flight, FLIGHT_INTERVAL, ARRIVAL_HOLD
@@ -42,7 +42,7 @@ class NoRedirect(HTTPRedirectHandler):
 
 def request(url, params=None, is_json=True, extra_headers=None):
     if params: url += "?" + urlencode(params)
-    req = Request(url, headers={"User-Agent":"Daylight/0.2.7 (personal home dashboard)",
+    req = Request(url, headers={"User-Agent":f"Daylight/{VERSION} (personal home dashboard)",
                                "Accept":"application/json" if is_json else "application/rss+xml, application/xml, text/xml", "Accept-Encoding":"gzip", **(extra_headers or {})})
     # A credential must never follow an HTTP redirect to a different host.
     open_request=build_opener(NoRedirect()).open if extra_headers else urlopen
@@ -218,6 +218,10 @@ def sports(league, now=None, live_only=False, cache=None):
 
 def explain_error(exc):
     # No raw URLs, query strings, provider body, IPs, or coordinates in diagnostics.
+    if isinstance(exc,sqlite3.OperationalError):
+        return "Local database busy or unavailable"
+    if isinstance(exc,sqlite3.Error):
+        return "Local database error"
     if isinstance(exc,RuntimeError) and str(exc)=="Flight request budget exhausted": return "Monthly flight request cap reached"
     if isinstance(exc,HTTPError): return f"Provider returned HTTP {exc.code}"
     reason=exc.reason if isinstance(exc,URLError) else exc
@@ -273,21 +277,29 @@ class FeedCache:
     """Persistent last-good data and isolated background fetches. No network in display requests."""
     def __init__(self,store):
         self.store=store; self.errors={}; self.next_due={}; self.pending={}; self.lock=threading.Lock(); self.refresh_event=threading.Event(); self.last_manual_refresh=None; self.flight_refresh_event=threading.Event(); self.last_flight_refresh=None; self.sports_days=SportsDayCache()
-        with closing(store.connect()) as db,db:
+        self.pending_intervals={}; self.last_cleanup=None
+        with store.write() as db:
             db.execute("CREATE TABLE IF NOT EXISTS feed_cache (key TEXT PRIMARY KEY, updated REAL NOT NULL, value TEXT NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS flight_quota (at REAL NOT NULL)")
     def get(self,key,interval):
-        with closing(self.store.connect()) as db:
+        with self.store.reader() as db:
             row=db.execute("SELECT updated,value FROM feed_cache WHERE key=?",(key,)).fetchone()
         with self.lock: failed=self.errors.get(key)
         if not row: return {"status":"unavailable" if failed else "loading","updated":None,"data":None,"error":failed}
         age=time.time()-row[0]
         return {"status":"stale" if failed or age>interval*2 else "fresh","updated":row[0],"data":json.loads(row[1]),"error":failed}
     def put(self,key,value):
-        with closing(self.store.connect()) as db,db:
-            db.execute("INSERT INTO feed_cache VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET updated=excluded.updated,value=excluded.value",
-                       (key,time.time(),json.dumps(value)))
-            db.execute("DELETE FROM feed_cache WHERE updated < ?",(time.time()-30*86400,))
-            db.execute("DELETE FROM feed_cache WHERE key LIKE 'flight-status:%' AND updated < ?",(time.time()-7*86400,))
+        raw=json.dumps(value)
+        with self.store.write_lock:
+            now=time.time()
+            cleanup=self.last_cleanup is None or time.monotonic()-self.last_cleanup>=3600
+            with self.store.write() as db:
+                db.execute("INSERT INTO feed_cache VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET updated=excluded.updated,value=excluded.value",
+                           (key,now,raw))
+                if cleanup:
+                    db.execute("DELETE FROM feed_cache WHERE updated < ?",(now-30*86400,))
+                    db.execute("DELETE FROM feed_cache WHERE key LIKE 'flight-status:%' AND updated < ?",(now-7*86400,))
+            if cleanup: self.last_cleanup=time.monotonic()
         with self.lock: self.errors.pop(key,None)
     @staticmethod
     def weather_key(p):
@@ -304,9 +316,7 @@ class FeedCache:
     def flight_request(self,number,day,key):
         # Count attempts, including errors, in a persistent rolling 31-day quota.
         # 180 Tier-2 requests = 360 units, below the 400-unit free cap.
-        with closing(self.store.connect()) as db,db:
-            db.execute("CREATE TABLE IF NOT EXISTS flight_quota (at REAL NOT NULL)")
-            db.execute("BEGIN IMMEDIATE")
+        with self.store.write() as db:
             db.execute("DELETE FROM flight_quota WHERE at < ?",(time.time()-31*86400,))
             if db.execute("SELECT count(*) FROM flight_quota").fetchone()[0]>=180:
                 raise RuntimeError("Flight request budget exhausted")
@@ -351,54 +361,87 @@ class FeedCache:
         try:
             result=fn(*args)
             if isinstance(result,SportsResult) and result.error:
-                # Preserve older known games while updating the successful dates.
+                # Keep older known games while updating successful days.
                 previous=self.get(key,600)["data"] or []
                 merged={}
                 for game in [*previous,*result]:
                     merged[game["id"] or (game["start"],tuple(t["key"] for t in game["teams"]))]=game
                 self.put(key,list(merged.values()))
-                with self.lock: self.errors[key]=result.error
-                LOG.warning("Provider %s partial: %s",key.split(":")[0],result.error)
-            else:
-                self.put(key,result)
+                reason=str(result.error)
+                with self.lock: self.errors[key]=reason
+                LOG.warning("Provider %s partial: %s",key.split(":")[0],reason)
+                return reason
+            self.put(key,result)
+            return None
         except Exception as exc:
             reason=explain_error(exc)
             with self.lock: self.errors[key]=reason
-            if "HTTP 429" in reason and key.startswith("stock:"):
-                self.next_due[key]=max(self.next_due.get(key,0),time.monotonic()+300)
-            LOG.warning("Provider %s unavailable: %s; keeping last good data",key.split(":")[0],reason)
+            source="Local storage" if isinstance(exc,sqlite3.Error) else "Provider"
+            LOG.warning("%s %s unavailable: %s; keeping last good data",source,key.split(":")[0],reason)
+            return reason
+
+    @staticmethod
+    def limited(error):
+        return isinstance(error,str) and ("HTTP 429" in error or "request cap" in error)
+
+    @classmethod
+    def retry_delay(cls,key,interval,error):
+        if not error: return interval
+        if key.startswith("flight-status:") or cls.limited(error):
+            return max(interval,300) if cls.limited(error) else interval
+        return min(interval,60)
+
+    def schedule_once(self,pool,schedule_pool):
+        # Only the scheduler mutates deadlines. Workers report errors/results;
+        # rate limits start when the request finishes, not when queued.
+        with self.lock:
+            for key,future in list(self.pending.items()):
+                if not future.done(): continue
+                try:
+                    error=future.result()
+                except Exception as exc:
+                    # An unexpected worker failure must never strand the scheduler.
+                    error=explain_error(exc)
+                    self.errors[key]=error
+                    LOG.warning("Feed worker %s failed: %s",key.split(":")[0],error)
+                interval=self.pending_intervals.pop(key)
+                self.pending.pop(key)
+                self.next_due[key]=time.monotonic()+self.retry_delay(key,interval,error)
+            full=self.refresh_event.is_set()
+            force_flights=full or self.flight_refresh_event.is_set()
+            self.refresh_event.clear()
+            self.flight_refresh_event.clear()
+            if force_flights:
+                for key in list(self.next_due):
+                    if (full or key.startswith(("flight-status:","flight:"))) and not self.limited(self.errors.get(key)):
+                        self.next_due.pop(key,None)
+        if full: self.sports_days.clear()
+        active=set()
+        for key,interval,fn,args in self.jobs(self.store.read(),force_flights):
+            active.add(key)
+            with self.lock:
+                if key in self.pending: continue
+                now=time.monotonic()
+                due=self.next_due.get(key,0)
+                if not self.errors.get(key) and due>now+interval:
+                    due=self.next_due[key]=now+interval
+                if now<due: continue
+                executor=schedule_pool if key.startswith("sports:") else pool
+                self.pending_intervals[key]=interval
+                self.pending[key]=executor.submit(self.work,key,fn,args)
+        with self.lock:
+            for key,due in list(self.next_due.items()):
+                if key not in active and key not in self.pending and due<=time.monotonic():
+                    self.next_due.pop(key,None)
+
     def run(self,stop):
-        with ThreadPoolExecutor(max_workers=5) as pool:
+        # Slow multi-day schedule calls cannot occupy all live-feed workers.
+        with ThreadPoolExecutor(max_workers=5) as pool, ThreadPoolExecutor(max_workers=2) as schedules:
             while not stop.is_set():
                 try:
-                    active=set()
-                    with self.lock:
-                        full=self.refresh_event.is_set()
-                        force_flights=full or self.flight_refresh_event.is_set()
-                        self.refresh_event.clear()
-                        self.flight_refresh_event.clear()
-                    if full:
-                        self.next_due.clear()
-                        self.sports_days.clear()
-                    elif force_flights:
-                        for key in list(self.next_due):
-                            if key.startswith(("flight-status:","flight:")): self.next_due.pop(key,None)
-                    for key,interval,fn,args in self.jobs(self.store.read(),force_flights):
-                        active.add(key)
-                        if key in self.pending and not self.pending[key].done(): continue
-                        with self.lock: failed=self.errors.get(key)
-                        retry_delay=interval if key.startswith("flight-status:") else 300 if failed and "HTTP 429" in failed else min(interval,60)
-                        if failed and self.next_due.get(key,0)>time.monotonic()+retry_delay:
-                            self.next_due[key]=time.monotonic()+retry_delay
-                        if not failed and self.next_due.get(key,0)>time.monotonic()+interval:
-                            self.next_due[key]=time.monotonic()+interval
-                        if time.monotonic()<self.next_due.get(key,0): continue
-                        self.next_due[key]=time.monotonic()+(retry_delay if failed else interval)
-                        self.pending[key]=pool.submit(self.work,key,fn,args)
-                    for key in list(self.pending):
-                        if key not in active and self.pending[key].done():
-                            self.pending.pop(key,None); self.next_due.pop(key,None)
-                except Exception: LOG.exception("Feed scheduler will retry")
+                    self.schedule_once(pool,schedules)
+                except Exception:
+                    LOG.exception("Feed scheduler will retry")
                 stop.wait(3)
     def stock_entry(self,symbol,p,now):
         interval=p.get("stock_refresh_seconds",60)
@@ -407,23 +450,25 @@ class FeedCache:
         return entry
 
     def diagnostics(self,p):
+        with self.lock:
+            pending_jobs=dict(self.pending)
         results=[]
         if not self.weather_key(p): results.append({"name":"Weather","status":"configure","error":None,"updated":None})
         if not p["teams"] and not p.get("sports_leagues"): results.append({"name":"Sports","status":"configure","error":None,"updated":None})
         for f in p.get("flights",[]):
             k=status_key(f,bool(p.get("flight_api_key"))); entry=self.get(k,FLIGHT_INTERVAL)
-            results.append({"name":"Flight "+f["number"]+" · "+f["date"],**{x:entry.get(x) for x in ("status","error","updated")},"syncing":self.flight_refresh_event.is_set() or bool(self.pending.get(k) and not self.pending[k].done())})
+            results.append({"name":"Flight "+f["number"]+" · "+f["date"],**{x:entry.get(x) for x in ("status","error","updated")},"syncing":self.flight_refresh_event.is_set() or bool(pending_jobs.get(k) and not pending_jobs[k].done())})
         for key,interval,_,_ in self.jobs(p):
             if key.startswith(("flight-status:","stock:")): continue
             prefix=key.split(":")[0]
             label={"weather":"Weather","shabbat":"Shabbat · Hebcal","stock":"Market · "+key.split(":")[-1],"flight":"Flight · ADS-B","news":"News · "+key.split(":")[-1],"sports":"Schedule · "+key.split(":")[-1],"sports-live":"Live scores · "+key.split(":")[-1]}[prefix]
             entry=self.get(key,interval)
-            pending=self.pending.get(key)
+            pending=pending_jobs.get(key)
             results.append({"name":label,**{k:entry.get(k) for k in ("status","error","updated")},
                             "syncing":self.refresh_event.is_set() or bool(pending and not pending.done())})
         for symbol in p.get("stocks",[]):
             entry=self.stock_entry(symbol,p,time.time())
-            pending=self.pending.get("stock:"+symbol)
+            pending=pending_jobs.get("stock:"+symbol)
             results.append({"name":"Market · "+symbol,**{k:entry.get(k) for k in ("status","error","updated")},
                             "syncing":bool(pending and not pending.done())})
         return results

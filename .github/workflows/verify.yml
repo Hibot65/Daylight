@@ -1,0 +1,49 @@
+name: Verify Daylight
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m unittest discover -s tests -v
+      - run: node tests/frontend_smoke.js
+  image:
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            platform: linux/amd64
+          - runner: ubuntu-24.04-arm
+            platform: linux/arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build fresh Home Assistant image
+        run: docker build --pull --no-cache --platform ${{ matrix.platform }} -t daylight:verify daylight
+      - name: Start and verify release
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^version: "\(.*\)"$/\1/p' daylight/config.yaml)
+          docker run -d --name daylight-verify -p 127.0.0.1:8085:8085 daylight:verify
+          trap 'docker logs daylight-verify; docker rm -f daylight-verify' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8085/health > /tmp/daylight-health.json; then
+              python3 -c 'import json,sys; data=json.load(open("/tmp/daylight-health.json")); assert data=={"status":"ok","version":sys.argv[1]},data' "$version"
+              curl -fsS http://127.0.0.1:8085/ > /dev/null
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1

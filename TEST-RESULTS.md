@@ -69,3 +69,9 @@ Prior v0.0.2: nine HTTP/storage tests passed; ingress preview source and read-on
 - 41 Python tests pass, including league-wide selection, preference validation/migration, deduplication and league-only following.
 - Node frontend simulation passes, including league settings persistence, same-day minute countdown changes without carousel restart and other-day scheduled time.
 - Actual iPad/browser rendering unverified; local Chromium binary is unavailable.
+
+## 0.2.8
+
+- 47 Python unit/integration tests pass; six new reliability tests cover an in-place upgrade from rollback-journal SQLite (preferences, flight quota, and cache retained), concurrent feed writes/settings saves/display reads/quota operations, a reader during an uncommitted WAL write, rollback and cached data retention, HTTP 429 retry isolation, and independent live/sports schedule workers.
+- Node frontend simulation passes. A real local Python service starts on both configured ports and the browser-independent HTTP health endpoint reports 0.2.8, matching the app manifest.
+- The Dockerfile no longer performs redundant package installation; its dependency/version check also passes in the local Python environment. Docker itself is not installed here. The repository CI workflow is intended to clean-build and start the image on native AMD64 and ARM64 runners. The user's Home Assistant Supervisor build, network access to image registries, and live provider connectivity are not verified here.
