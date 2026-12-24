@@ -17,7 +17,7 @@ from urllib.parse import urlsplit, parse_qs
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from catalog import TEAMS, BY_KEY
-from feeds import FeedCache, NEWS, geocode, explain_error
+from feeds import FeedCache, NEWS, LEAGUES, geocode, explain_error
 from extensions import POPULAR, SYMBOL, FLIGHT, AIRPORT, CALLSIGN, route_lookup, window
 
 WEB = Path(__file__).resolve().parent / "web"
@@ -27,7 +27,7 @@ LEGACY_DEFAULTS = {"city": "New York", "timezone": "America/New_York",
 DEFAULT_LOCATION = {"name":"New York, United States","latitude":40.7143,"longitude":-74.006,
                     "timezone":"America/New_York"}
 DEFAULTS = {**LEGACY_DEFAULTS, "location":DEFAULT_LOCATION, "units":"F",
-            "layout":"adaptive", "news_regions":["US","Israel","World"], "teams":[], "stocks":POPULAR, "flight":None, "shabbat_enabled":True,
+            "layout":"adaptive", "news_regions":["US","Israel","World"], "teams":[], "sports_leagues":[], "stocks":POPULAR, "flight":None, "shabbat_enabled":True,
             "candle_minutes":"auto", "havdalah_rule":"nightfall", "stock_refresh_seconds":60, "market_speed":45, "news_speed":18, "sports_speed":22, "weather_seconds":12, "flights":[], "flight_api_key":""}
 ASSETS = {"style.css": "text/css; charset=utf-8",
           "display.js": "text/javascript; charset=utf-8",
@@ -77,7 +77,7 @@ def validate(value):
             n=location[key]
             if type(n) not in (int,float) or not math.isfinite(n) or abs(n)>limit: raise ValueError("Invalid coordinates.")
         valid_timezone(location["timezone"])
-    for key,allowed in (("teams",BY_KEY),("news_regions",NEWS)):
+    for key,allowed in (("teams",BY_KEY),("sports_leagues",LEAGUES),("news_regions",NEWS)):
         items=value[key]
         if not isinstance(items,list) or len(items)>len(allowed) or any(not isinstance(item,str) or item not in allowed for item in items):
             raise ValueError("Invalid "+key+".")
@@ -161,7 +161,7 @@ class Server(ThreadingHTTPServer):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "Daylight/0.2.6"
+    server_version = "Daylight/0.2.7"
     sys_version = ""
 
     def setup(self):
@@ -312,7 +312,7 @@ def main():
         thread.start()
     worker=threading.Thread(target=feeds.run,args=(stop,),daemon=True)
     worker.start()
-    LOG.info("Daylight 0.2.6 ready: display 8085, HA ingress 8099")
+    LOG.info("Daylight 0.2.7 ready: display 8085, HA ingress 8099")
     try:
         while not stop.wait(1):
             if not all(t.is_alive() for t in threads):

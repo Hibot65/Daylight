@@ -4,6 +4,7 @@ const fields=["city","timezone","theme","hour_format","units","layout","candle_m
 const get=id=>document.getElementById(id);
 const form=get("preferences"), status=get("status"), save=get("save");
 let csrf="", weatherLocation=null, selected=[], catalog=[], locationTimer, searchSequence=0;
+const leagueNames=["NBA","NFL","MLB","NHL"];
 const regionInputs=()=>Array.from(document.querySelectorAll('input[name="region"]'));
 const normalize=value=>value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();
 const teamByKey=key=>catalog.find(t=>t.key===key);
@@ -140,6 +141,7 @@ function show(p){
   for(const key of fields)get(key).value=p[key];
   for(const key of speeds)get(key).value=p[key];
   weatherLocation=p.location;selected=[...p.teams];
+  for(const league of leagueNames)get("league-"+league).checked=(p.sports_leagues||[]).includes(league);
   get("stocks").value=(p.stocks||popular).join(", ");
   get("shabbat_enabled").checked=p.shabbat_enabled!==false;
   showFlight(p.flight,p.timezone);flights=[...(p.flights||[])];get("flight_api_key").value=p.flight_api_key||"";renderFlights();
@@ -162,7 +164,7 @@ form.addEventListener("submit",async e=>{
     const values=Object.fromEntries(fields.map(key=>[key,get(key).value]));
     for(const key of speeds)values[key]=Number(get(key).value);
     new Intl.DateTimeFormat("en-US",{timeZone:values.timezone.trim()});
-    Object.assign(values,{flights,flight_api_key:get("flight_api_key").value.trim(),stocks:[...new Set(get("stocks").value.toUpperCase().split(/[ ,;]+/).filter(Boolean))],flight:flightValue(),shabbat_enabled:get("shabbat_enabled").checked,location:weatherLocation,teams:selected,news_regions:regionInputs().filter(e=>e.checked).map(e=>e.value)});
+    Object.assign(values,{flights,flight_api_key:get("flight_api_key").value.trim(),stocks:[...new Set(get("stocks").value.toUpperCase().split(/[ ,;]+/).filter(Boolean))],flight:flightValue(),shabbat_enabled:get("shabbat_enabled").checked,location:weatherLocation,teams:selected,sports_leagues:leagueNames.filter(league=>get("league-"+league).checked),news_regions:regionInputs().filter(e=>e.checked).map(e=>e.value)});
     const r=await fetch("api/settings",{method:"POST",headers:{"Content-Type":"application/json","X-Daylight-CSRF":csrf},body:JSON.stringify(values)});
     const data=await r.json();if(!r.ok)throw Error(data.error||"Save failed.");
     show(data);status.textContent="Saved. Connected displays refresh within 15 seconds.";readStatus();

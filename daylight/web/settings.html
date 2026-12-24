@@ -26,7 +26,11 @@
       <label><input type="checkbox" name="region" value="Business"> Business</label>
       <label><input type="checkbox" name="region" value="Technology"> Technology</label>
     </div><small>Headlines and summaries are drawn from publisher feeds.</small></fieldset></details>
-    <details class="settings-section"><summary>Favorite teams</summary><fieldset aria-label="Favorite teams">
+    <details class="settings-section"><summary>Sports · teams &amp; leagues</summary><fieldset aria-label="Sports preferences">
+      <label>Follow entire leagues</label><div class="checks" aria-label="Entire leagues">
+        <label><input type="checkbox" id="league-NBA"> NBA</label><label><input type="checkbox" id="league-NFL"> NFL</label>
+        <label><input type="checkbox" id="league-MLB"> MLB</label><label><input type="checkbox" id="league-NHL"> NHL</label>
+      </div><small>Show every game in selected leagues, in addition to your favorite teams.</small>
       <label for="team-search">Search NBA, NFL, MLB or NHL teams</label><input id="team-search" type="search" autocomplete="off" placeholder="e.g. Knicks, NY Yankees, NBA">
       <div id="team-results" class="suggestions" role="group" aria-label="Team suggestions"></div>
       <div id="followed-teams" class="chips" aria-label="Selected teams"></div>

@@ -104,6 +104,12 @@ class FeedTests(unittest.TestCase):
             self.assertEqual([g["id"] for g in snap["sports"]["upcoming"]],["soon"])
             self.assertEqual([g["id"] for g in snap["sports"]["recent"]],["final"])
             self.assertEqual(len(snap["news"]["items"]),1)
+            whole={**p,"sports_leagues":["NBA","NFL"]}
+            full=cache.snapshot(whole,NOW)
+            self.assertEqual([g["id"] for g in full["sports"]["upcoming"]],["unfollowed","soon"])
+            self.assertEqual([l["league"] for l in full["sports"]["leagues"]],["NBA","NFL"])
+            self.assertEqual([key for key,*_ in cache.jobs(whole) if key.startswith("sports-live:")],["sports-live:NBA","sports-live:NFL"])
+            self.assertEqual([g["id"] for g in cache.snapshot({**whole,"teams":[]},NOW)["sports"]["upcoming"]],["unfollowed","soon"])
             def fail(): raise OSError("offline")
             cache.work("sports:NBA",fail,())
             self.assertEqual(cache.get("sports:NBA",60)["status"],"stale")

@@ -82,6 +82,15 @@ class DaylightTest(unittest.TestCase):
         self.assertEqual(json.loads(self.req(self.display,"/api/display")[1])["flights"][0]["entry"]["data"]["status"],"Arrived")
         self.assertEqual(cache.snapshot(self.store.read(),now+4*3600+5)["flights"],[])
 
+    def test_whole_league_preferences(self):
+        self.assertEqual(self.store.read()["sports_leagues"],[])
+        self.assertEqual(self.save({**DEFAULTS,"sports_leagues":["NBA","NFL"]})[0],200)
+        self.assertEqual(self.store.read()["sports_leagues"],["NBA","NFL"])
+        self.assertEqual(self.save({**DEFAULTS,"sports_leagues":["INVALID"]})[0],400)
+        self.assertEqual(self.save({**DEFAULTS,"sports_leagues":["NBA","NBA"]})[0],400)
+        from app import migrate
+        self.assertEqual(migrate({k:v for k,v in DEFAULTS.items() if k!="sports_leagues"})["sports_leagues"],[])
+
     def test_display_is_read_only(self):
         for path in ("/settings", "/api/settings", "/settings.js", "/api/teams", "/api/locations?q=NY"):
             self.assertEqual(self.req(self.display, path)[0], 404)

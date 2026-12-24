@@ -63,3 +63,9 @@ Prior v0.0.2: nine HTTP/storage tests passed; ingress preview source and read-on
 - 40 Python tests pass.
 - Node frontend simulation passes: empty flight tile remains visible with Shabbat disabled, displays the parked-plane empty state, returns to legacy/active flight details when available, and retains existing arrival/progress behavior.
 - Actual iPad rendering remains unverified because the browser binary is unavailable.
+
+## 0.2.7
+
+- 41 Python tests pass, including league-wide selection, preference validation/migration, deduplication and league-only following.
+- Node frontend simulation passes, including league settings persistence, same-day minute countdown changes without carousel restart and other-day scheduled time.
+- Actual iPad/browser rendering unverified; local Chromium binary is unavailable.

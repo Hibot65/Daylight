@@ -1,3 +1,8 @@
+# 0.2.7
+- Move compact stock ticker to the top, compact weather alongside the clock, and enlarge the sports column. Remove redundant display section titles while preserving sports lane labels and provider status.
+- Follow entire NBA, NFL, MLB or NHL leagues as well as individual teams, without duplicate games or duplicate league requests.
+- Show minutes until same-day games in the selected timezone; update without restarting carousels.
+
 # 0.2.6
 - Keep On the Horizon visible at all times, with a parked-aircraft empty state when no flights are active.
 

@@ -42,3 +42,7 @@ Confirmed arrivals remain visible for four hours after the confirmation is cache
 ## New in 0.2.6
 
 On the Horizon always remains visible, even after the last flight expires. The empty state uses a parked-plane illustration and a clear no-active-flights message. No additional API requests.
+
+## New in 0.2.7
+
+Stocks run across the top. Clock, weather, Shabbat, flights and headlines form the left overview; the larger right column contains sports. Portrait windows stack the panels. Under Sports · teams & leagues, select an entire league or individual favorites, or both. Same-day upcoming games show minutes until scheduled start in the dashboard timezone. Other games retain the weekday and local time.

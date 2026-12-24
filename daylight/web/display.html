@@ -7,33 +7,34 @@
 </head>
 <body class="display">
 <main id="dashboard" class="dashboard">
+  <section id="market-panel" class="market-panel" aria-label="Markets" hidden><div id="market-quotes" class="market-quotes"></div><div id="market-status" class="muted section-status market-status">Yahoo Finance · latest available, may be delayed</div></section>
+  <aside id="alerts" class="alerts" hidden aria-label="Upcoming game alerts"></aside>
+  <div class="dashboard-content">
+    <div class="overview-column">
   <header class="masthead">
     <section class="clock-block" aria-label="Local time">
-      <div class="wordmark"><span class="sun"></span>Daylight</div>
       <div class="clock-line"><time id="clock">--:--</time><span id="period"></span></div>
       <p id="date" class="clock-date">Connecting…</p><span id="city" class="muted"></span>
       <span id="zone" class="muted zone"></span>
     </section>
     <section class="weather-panel" aria-label="Weather">
-      <div id="weather-page" class="source">Current weather</div><div id="weather-current"><div class="weather-main"><div><div id="weather-temp" class="weather-temp">—</div><div id="weather-condition">Waiting for weather</div><div id="weather-location" class="muted"></div></div><div id="weather-icon" class="weather-icon" aria-hidden="true"></div></div>
+      <div id="weather-page" class="source visually-hidden">Current weather</div><div id="weather-current"><div class="weather-main"><div><div id="weather-temp" class="weather-temp">—</div><div id="weather-condition">Waiting for weather</div><div id="weather-location" class="muted"></div></div><div id="weather-icon" class="weather-icon" aria-hidden="true"></div></div>
       <div id="weather-details" class="weather-details"></div>
       </div><div id="forecast" class="forecast" aria-label="Five-day forecast" hidden></div><div id="weather-status" class="muted section-status">Loading forecast</div>
     </section>
 
   </header>
   <div class="ambient-strip">
-    <section id="shabbat-panel" class="ambient-tile" hidden><div class="source">Shabbat · Hebcal</div><div id="shabbat-content"></div></section>
+    <section id="shabbat-panel" class="ambient-tile" hidden><div id="shabbat-content"></div></section>
     <section id="flight-panel" class="ambient-tile"><div class="source">On the Horizon</div><div id="flight-content"><p class="muted empty">Checking the horizon…</p></div></section>
   </div>
-  <section id="market-panel" class="market-panel" hidden><div class="section-heading"><h2>Markets</h2><span id="market-status" class="muted section-status">Yahoo Finance · latest available, may be delayed</span></div><div id="market-quotes" class="market-quotes"></div></section>
-  <aside id="alerts" class="alerts" hidden aria-label="Upcoming game alerts"></aside>
-  <div class="dashboard-content">
-    <section class="news-panel" aria-labelledby="news-heading">
-      <div class="section-heading"><h2 id="news-heading">The Headlines</h2><span id="news-status" class="muted section-status"></span></div>
+    <section class="news-panel" aria-label="Headlines">
+      <div id="news-status" class="muted section-status compact-status"></div>
       <div id="headlines" class="headlines vertical-carousel"></div>
     </section>
-    <section class="sports-panel" aria-labelledby="sports-heading">
-      <div class="section-heading"><h2 id="sports-heading">Your Teams</h2><span id="sports-status" class="muted section-status"></span></div>
+    </div>
+    <section class="sports-panel" aria-label="Sports">
+      <div id="sports-status" class="muted section-status compact-status"></div>
       <div id="sports-panel" class="sports-lanes" data-live="no">
         <section class="sports-lane live-lane"><h3 class="subheading">Live games</h3><div id="sports-live" class="sports-carousel"></div></section>
         <section class="sports-lane"><h3 class="subheading">Upcoming games</h3><div id="sports-upcoming" class="sports-carousel"></div></section>
@@ -41,6 +42,6 @@
       </div>
     </section>
   </div>
-  <footer class="display-footer"><span id="connection" role="status">Connecting to server</span><span>Weather: Open-Meteo · Scores: ESPN</span></footer>
+  <footer class="display-footer"><span id="connection" role="status">Connecting to server</span><span>Weather: Open-Meteo · Scores: ESPN · Zmanim: Hebcal</span></footer>
 </main>
 </body></html>

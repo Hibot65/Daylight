@@ -140,3 +140,61 @@ body.display{position:fixed;inset:0;overflow:hidden}
 .flight-idle-runway::before{content:"";position:absolute;inset:50% .25rem auto;border-top:1px dashed var(--muted);opacity:.6}
 .flight-idle-plane{position:absolute;left:25%;top:50%;transform:translate(-50%,-50%) rotate(35deg);display:grid;place-items:center;width:1.65rem;height:1.65rem;border-radius:50%;background:var(--panel);color:var(--accent);font:1.25rem Arial,sans-serif}
 @media(max-width:400px){.flight-idle{gap:.45rem}.flight-idle-runway{flex-basis:3.5rem}}
+
+/* Compact overview at left, expanded three-lane sports column at right. */
+.visually-hidden{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.display .dashboard{gap:clamp(.4rem,.8vw,.85rem);padding:clamp(.65rem,1.5vw,1.75rem)}
+.market-status{text-align:right;line-height:1.15;font-size:.65rem;margin-top:.1rem}
+.display .market-quotes{min-height:0;border-bottom:1px solid var(--line)}
+.horizontal .quote{padding:.18rem .6rem;gap:.03rem}
+.display .dashboard-content{grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:clamp(.65rem,1.5vw,1.5rem)}
+.overview-column{min-width:0;display:flex;flex-direction:column;gap:.5rem;container-type:inline-size}
+.overview-column .masthead{grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr);gap:.65rem;align-items:center}
+.overview-column #clock{font-size:clamp(2.3rem,8cqw,5rem)}
+.overview-column #period{font-size:.82rem}
+.overview-column .clock-line{gap:.3rem;margin:.2rem 0}
+.overview-column .clock-date{font-size:.85rem;margin:.3rem 0}
+.overview-column .zone{display:block;margin:0;font-size:.68rem}
+.overview-column .weather-panel{padding-left:.65rem;min-width:0}
+.overview-column .weather-temp{font-size:clamp(1.8rem,4.3cqw,3rem)}
+.overview-column .weather-icon{font-size:clamp(1.4rem,3.5cqw,2.3rem)}
+.overview-column .weather-details{gap:.2rem}
+.overview-column .metric{gap:.1rem;font-size:.72rem}
+.overview-column .metric strong{font-size:.72rem}
+.overview-column .forecast{gap:.05rem;padding:.2rem 0}
+.overview-column .forecast-icon{font-size:1rem}
+.overview-column .forecast-label{font-size:.58rem}
+.overview-column .forecast-day strong{font-size:.67rem;white-space:normal}
+.overview-column .ambient-strip{gap:.4rem}
+.overview-column .ambient-tile{flex:1 1 12rem;padding:.4rem .5rem}
+.overview-column .news-panel{flex:1 0 auto;border-top:1px solid var(--line);padding-top:.25rem}
+.compact-status:empty{display:none}
+.display .sports-panel{padding-left:clamp(.65rem,1.5vw,1.5rem)}
+.sports-lanes{gap:clamp(.45rem,1.1vw,1.15rem)}
+.sports-lane .subheading{font-size:.78rem;margin:0 0 .3rem}
+.sports-lane:has(.game){flex:1 0 auto;justify-content:center}
+.sports-carousel .horizontal .game{width:min(21rem, calc(100cqw - .5rem));margin:.16rem .5rem .16rem 0}
+.sports-carousel .game{padding:.7rem .8rem}
+.sports-carousel .game-meta{font-size:.86rem}
+.sports-carousel .game .source{font-size:.78rem}
+.sports-carousel .matchup{font-size:1.1rem;line-height:1.35}
+.sports-carousel .score-line{font-size:1.15rem;line-height:1.4}
+.sports-carousel .score-line strong{font-size:1.5rem}
+.sports-carousel .recap{font-size:.84rem}
+.live-lane .sports-carousel .horizontal .game{width:min(24rem, calc(100cqw - .5rem))}
+.live-lane .sports-carousel .game{padding:.85rem 1rem}
+.live-lane .score-line{font-size:1.25rem}
+.live-lane .score-line strong{font-size:1.8rem}
+:root[data-compact=yes] .display .dashboard-content,:root[data-layout=portrait] .display .dashboard-content{grid-template-columns:minmax(0,1fr)}
+:root[data-compact=yes] .display .sports-panel,:root[data-layout=portrait] .display .sports-panel{padding:0;border-left:0;border-top:1px solid var(--line);padding-top:.4rem}
+:root[data-compact=yes] .overview-column .masthead,:root[data-layout=portrait] .overview-column .masthead{grid-template-columns:minmax(0,1fr)}
+:root[data-compact=yes] .overview-column .weather-panel,:root[data-layout=portrait] .overview-column .weather-panel{padding-left:0;border-left:0;border-top:1px solid var(--line);padding-top:.35rem}
+:root[data-compact=yes] .overview-column #clock{font-size:clamp(3rem,12cqw,6rem)}
+:root[data-compact=yes] .sports-carousel .game{padding:.4rem .55rem}
+
+.sports-lane:has(.game) .sports-carousel{flex:1 0 auto;display:flex;align-items:stretch}
+.sports-carousel>.game{flex:1}
+.sports-carousel .game{display:flex;flex-direction:column;justify-content:center}
+.sports-carousel .game-meta{margin-bottom:.35rem}
+
+.overview-column .weather-status:empty,#weather-status:empty{display:none}

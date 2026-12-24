@@ -1,7 +1,8 @@
 "use strict";
 const get=id=>document.getElementById(id);
 let preferences=null,clockFormat,dateFormat,zoneFormat;
-let lastAlertTime=0,compact=false;
+let lastAlertTime=0,lastCountdownMinute=-1,compact=false;
+let gameDayFormat;
 const carousels=new Map();
 function layoutState(){
   const layout=preferences?.layout||"adaptive";
@@ -46,6 +47,7 @@ function element(tag,text,cls){
 function tick(){
   if(!preferences)return;
   const now=new Date(),parts=clockFormat.formatToParts(now);
+  updateCountdowns(now.getTime()/1000);
   const part=t=>parts.find(p=>p.type===t)?.value||"";
   get("clock").textContent=part("hour")+":"+part("minute");
   get("period").textContent=part("dayPeriod");
@@ -162,9 +164,28 @@ function renderNews(){
 function gameTime(g){
   return new Intl.DateTimeFormat("en-US",{timeZone:preferences.timezone,weekday:"short",hour:"numeric",minute:"2-digit",hourCycle:preferences.hour_format==="24"?"h23":"h12"}).format(new Date(g.start*1000));
 }
+function upcomingLabel(start,now=Date.now()/1000){
+  const startDate=new Date(start*1000),today=new Date(now*1000);
+  if(gameDayFormat.format(startDate)===gameDayFormat.format(today)){
+    const minutes=Math.ceil((start-now)/60);
+    return minutes>0?"Starts in "+minutes+" min":now-start<60?"Starting now":"Awaiting start update";
+  }
+  return gameTime({start});
+}
+function updateCountdowns(now=Date.now()/1000){
+  const minute=Math.floor(now/60);
+  if(!gameDayFormat||minute===lastCountdownMinute)return;
+  lastCountdownMinute=minute;
+  for(const item of document.querySelectorAll(".game-countdown")){
+    const start=Number(item.dataset.start);
+    if(Number.isFinite(start))item.textContent=upcomingLabel(start,now);
+  }
+}
 function gameCard(g,type){
   const box=element("article",undefined,"game");const meta=element("div",undefined,"game-meta");
-  meta.append(element("span",g.league,"source"),element("span",type==="live"?((preferences.sports.leagues.find(l=>l.league===g.league)?.status==="fresh"?"LIVE":"LAST KNOWN")+" · "+g.detail):type==="upcoming"?gameTime(g):"Final · "+gameTime(g),type==="live"?"live-label":"muted"));box.append(meta);
+  const detail=element("span",type==="live"?((preferences.sports.leagues.find(l=>l.league===g.league)?.status==="fresh"?"LIVE":"LAST KNOWN")+" · "+g.detail):type==="upcoming"?upcomingLabel(g.start):"Final · "+gameTime(g),type==="live"?"live-label":type==="upcoming"?"muted game-countdown":"muted");
+  if(type==="upcoming")detail.dataset.start=String(g.start);
+  meta.append(element("span",g.league,"source"),detail);box.append(meta);
   if(type==="upcoming"){box.append(element("div",g.teams[0].name+" at "+g.teams[1].name,"matchup"));}
   else{
     for(const team of g.teams){
@@ -181,7 +202,7 @@ function renderSports(){
     get("sports-status").textContent="Schedule may be incomplete · see settings";
   get("sports-panel").dataset.live=s.live.length?"yes":"no";
   for(const [id,type,games,empty] of [
-    ["sports-live","live",s.live,s.leagues.length?(s.leagues.every(l=>l.status==="fresh")?"No live games":"Waiting for live scores"):"Choose teams in settings"],
+    ["sports-live","live",s.live,s.leagues.length?(s.leagues.every(l=>l.status==="fresh")?"No live games":"Waiting for live scores"):"Choose teams or leagues in settings"],
     ["sports-upcoming","upcoming",s.upcoming,s.leagues.every(l=>l.schedule_status==="fresh")?"No upcoming games":"Waiting for schedule data"],
     ["sports-recent","recent",s.recent,s.leagues.every(l=>l.schedule_status==="fresh")?"No recent results":"Waiting for results"]]){
     const rows=games.map(game=>({game,status:s.leagues.find(l=>l.league===game.league)?.status}));
@@ -316,6 +337,8 @@ function renderExtras(){
 function renderData(){if(!preferences)return;renderWeather();renderNews();renderSports();renderExtras();renderAlerts();fitViewport();}
 function apply(p){
   const zone={timeZone:p.timezone};
+  gameDayFormat=new Intl.DateTimeFormat("en-US",{...zone,year:"numeric",month:"numeric",day:"numeric"});
+  lastCountdownMinute=-1;
   clockFormat=new Intl.DateTimeFormat("en-US",{...zone,hour:"numeric",minute:"2-digit",hourCycle:p.hour_format==="24"?"h23":"h12"});
   dateFormat=new Intl.DateTimeFormat("en-US",{...zone,weekday:"long",month:"long",day:"numeric",year:"numeric"});
   zoneFormat=new Intl.DateTimeFormat("en-US",{...zone,timeZoneName:"long"});

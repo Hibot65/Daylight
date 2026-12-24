@@ -42,7 +42,7 @@ class NoRedirect(HTTPRedirectHandler):
 
 def request(url, params=None, is_json=True, extra_headers=None):
     if params: url += "?" + urlencode(params)
-    req = Request(url, headers={"User-Agent":"Daylight/0.2.6 (personal home dashboard)",
+    req = Request(url, headers={"User-Agent":"Daylight/0.2.7 (personal home dashboard)",
                                "Accept":"application/json" if is_json else "application/rss+xml, application/xml, text/xml", "Accept-Encoding":"gzip", **(extra_headers or {})})
     # A credential must never follow an HTTP redirect to a different host.
     open_request=build_opener(NoRedirect()).open if extra_headers else urlopen
@@ -333,7 +333,7 @@ class FeedCache:
         for region in p["news_regions"]: yield "news:"+region,INTERVALS["news"],news,(region,)
         yield from self.new_flight_jobs(p,time.time(),force_flights)
         # League-wide scoreboards, never a request containing favorite team IDs.
-        leagues=sorted({key.split(":")[0] for key in p["teams"]})
+        leagues=sorted(set(p.get("sports_leagues",[])) | {key.split(":")[0] for key in p["teams"]})
         for league in leagues:
             yield "sports-live:"+league,60,sports,(league,None,True,self.sports_days)
         for league in leagues:
@@ -409,7 +409,7 @@ class FeedCache:
     def diagnostics(self,p):
         results=[]
         if not self.weather_key(p): results.append({"name":"Weather","status":"configure","error":None,"updated":None})
-        if not p["teams"]: results.append({"name":"Sports","status":"configure","error":None,"updated":None})
+        if not p["teams"] and not p.get("sports_leagues"): results.append({"name":"Sports","status":"configure","error":None,"updated":None})
         for f in p.get("flights",[]):
             k=status_key(f,bool(p.get("flight_api_key"))); entry=self.get(k,FLIGHT_INTERVAL)
             results.append({"name":"Flight "+f["number"]+" · "+f["date"],**{x:entry.get(x) for x in ("status","error","updated")},"syncing":self.flight_refresh_event.is_set() or bool(self.pending.get(k) and not self.pending[k].done())})
@@ -464,8 +464,8 @@ class FeedCache:
         # Round robin across regions, keeping each publisher's order.
         headlines=[group[i] for i in range(NEWS_LIMIT) for group in stories if len(group)>i]
         games=[]; leagues=[]
-        chosen=set(p["teams"])
-        for league in sorted({key.split(":")[0] for key in chosen}):
+        chosen=set(p["teams"]); whole_leagues=set(p.get("sports_leagues",[]))
+        for league in sorted(whole_leagues | {key.split(":")[0] for key in chosen}):
             entry=self.get("sports:"+league,600)
             latest=self.get("sports-live:"+league,60)
             available=[x for x in (entry,latest) if x["data"] is not None]
@@ -478,7 +478,7 @@ class FeedCache:
                 for g in batch:
                     merged[g["id"] or (g["start"],tuple(t["key"] for t in g["teams"]))]=g
             for game in merged.values():
-                if not any(team["key"] in chosen for team in game["teams"]): continue
+                if league not in whole_leagues and not any(team["key"] in chosen for team in game["teams"]): continue
                 games.append(game)
         live=sorted([g for g in games if g["state"]=="in" and now-86400<g["start"]<=now+300],key=lambda g:g["start"])
         upcoming=sorted([g for g in games if g["state"]=="pre" and now<=g["start"]<=now+7*86400],key=lambda g:g["start"])

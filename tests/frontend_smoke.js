@@ -1,11 +1,11 @@
 "use strict";
 // Dependency-free DOM/Fetch simulation; not a rendered browser test.
 const assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
-const defaults={city:"New York",timezone:"America/New_York",theme:"after-hours",hour_format:"12",units:"F",layout:"adaptive",location:{name:"New York",latitude:40.7,longitude:-74,timezone:"America/New_York"},teams:[],news_regions:["US","Israel","World"],stocks:["SPY","NVDA"],shabbat_enabled:true,candle_minutes:"auto",havdalah_rule:"nightfall",flight:null,flights:[],flight_api_key:"",stock_refresh_seconds:60,market_speed:45,news_speed:18,sports_speed:22,weather_seconds:12};
+const defaults={city:"New York",timezone:"America/New_York",theme:"after-hours",hour_format:"12",units:"F",layout:"adaptive",location:{name:"New York",latitude:40.7,longitude:-74,timezone:"America/New_York"},teams:[],sports_leagues:[],news_regions:["US","Israel","World"],stocks:["SPY","NVDA"],shabbat_enabled:true,candle_minutes:"auto",havdalah_rule:"nightfall",flight:null,flights:[],flight_api_key:"",stock_refresh_seconds:60,market_speed:45,news_speed:18,sports_speed:22,weather_seconds:12};
 let stored={...defaults};
-const now=Date.now()/1000;
+const now=Date.parse("2026-12-24T17:00:00Z")/1000;
 const game={id:"1",league:"NBA",start:now+900,state:"pre",detail:"Scheduled",teams:[{key:"NBA:NY",name:"Knicks",score:112},{key:"NBA:BOS",name:"Celtics",score:104}]};
-const feed={weather:{status:"fresh",data:{location:"New York",units:"F",current:{temperature_2m:42,weather_code:2,wind_speed_10m:10,relative_humidity_2m:60,is_day:1},days:Array.from({length:5},(_,i)=>({time:"2026-12-"+(21+i),weather_code:0,temperature_2m_max:45,temperature_2m_min:32,sunrise:"2026-12-21T07:30",sunset:"2026-12-21T16:30"}))}},news:{sections:[{status:"fresh"}],items:[{region:"US",source:"BBC News",title:"Test headline",summary:"Test factual summary."}]},sports:{leagues:[{league:"NBA",status:"fresh"}],live:[],upcoming:[game,{...game,id:"2",start:now+7200}],recent:[{...game,start:now-86400,state:"post",recap:"Knicks beat Celtics by 8 points."}]}};
+const feed={weather:{status:"fresh",data:{location:"New York",units:"F",current:{temperature_2m:42,weather_code:2,wind_speed_10m:10,relative_humidity_2m:60,is_day:1},days:Array.from({length:5},(_,i)=>({time:"2026-12-"+(21+i),weather_code:0,temperature_2m_max:45,temperature_2m_min:32,sunrise:"2026-12-21T07:30",sunset:"2026-12-21T16:30"}))}},news:{sections:[{status:"fresh"}],items:[{region:"US",source:"BBC News",title:"Test headline",summary:"Test factual summary."}]},sports:{leagues:[{league:"NBA",status:"fresh"}],live:[],upcoming:[game,{...game,id:"2",start:now+86400}],recent:[{...game,start:now-86400,state:"post",recap:"Knicks beat Celtics by 8 points."}]}};
 feed.stocks=[{symbol:"SPY",status:"fresh",data:{price:500,currency:"USD",timestamp:now,change:0.8}}];
 feed.shabbat={status:"fresh",data:{location:"New York",candle:"2026-12-25T16:12:00-05:00",havdalah:"2026-12-26T17:24:00-05:00",parasha:"Parashat Vayechi",candle_minutes:18,havdalah_rule:"nightfall"}};
 feed.flight={number:"LY001",origin:"TLV",destination:"JFK",scheduled_departure:now+3600,scheduled_arrival:now+43200,departure_zone:"Asia/Jerusalem",arrival_zone:"America/New_York",tracking:null};
@@ -23,7 +23,7 @@ class Fake {
 function context(mode){
   const elements=new Map(),intervals=[],regions=["US","Israel","World","Business","Technology"].map(value=>Object.assign(new Fake(),{value}));
   const get=id=>{if(!elements.has(id))elements.set(id,Object.assign(new Fake(),{id}));return elements.get(id);};
-  const document={documentElement:new Fake(),querySelectorAll:()=>regions,querySelector:s=>get(s.slice(1)),getElementById:get,createElement:()=>new Fake(),addEventListener(){}};
+  const document={documentElement:new Fake(),querySelectorAll:selector=>{if(selector==='input[name="region"]')return regions;const items=[];const walk=e=>{if(e.className?.split(" ").includes(selector.slice(1)))items.push(e);for(const child of e.children)walk(child);};for(const e of elements.values())walk(e);return items;},querySelector:s=>get(s.slice(1)),getElementById:get,createElement:()=>new Fake(),addEventListener(){}};
   let offline=false;
   const fetch=async(url,options={})=>{
     if(offline)throw Error("offline");
@@ -36,7 +36,7 @@ function context(mode){
     if(options.method==="POST"){assert.equal(options.headers["X-Daylight-CSRF"],"test-token");stored=JSON.parse(options.body);return{ok:true,json:async()=>stored};}
     return{ok:true,json:async()=>({preferences:stored,csrf:"test-token"})};
   };
-  let clock=Date.now();
+  let clock=now*1000;
   class TestDate extends Date {constructor(...args){super(...(args.length?args:[clock]));}static now(){return clock;}}
   const sandbox={document,window:{innerWidth:1280,innerHeight:720,addEventListener(){}},fetch,Intl,Date:TestDate,AbortController,setTimeout:(fn,ms)=>{if(ms===15000){fn();return 0;}return setTimeout(fn,ms);},clearTimeout,setInterval:(fn,ms)=>intervals.push({fn,ms})};
   vm.createContext(sandbox);vm.runInContext(fs.readFileSync(path.join(__dirname,"../daylight/web",mode+".js"),"utf8"),sandbox);
@@ -59,6 +59,13 @@ const drain=()=>new Promise(resolve=>setImmediate(resolve));
   assert.equal(display.get("sports-upcoming").children[0].children.length,2);
   assert.equal(display.get("sports-upcoming").children[0].className,"carousel-track horizontal");
   const sportsTrack=display.get("sports-upcoming").children[0];assert.equal(sportsTrack.dataset.running,"yes");assert.ok(parseFloat(sportsTrack.style.animationDuration)>0);assert.equal(sportsTrack.animation,undefined);
+  const countdown=sportsTrack.children[0].children[0].children[0].children[1];
+  assert.equal(countdown.textContent,"Starts in 15 min");
+  assert.match(sportsTrack.children[0].children[1].children[0].children[1].textContent,/Fri/);
+  display.advance(60000);display.intervals.find(i=>i.ms===1000).fn();
+  assert.equal(countdown.textContent,"Starts in 14 min");
+  assert.equal(display.get("sports-upcoming").children[0],sportsTrack);
+  display.advance(-60000);display.intervals.find(i=>i.ms===1000).fn();
   assert.equal(display.get("sports-recent").children[0].className,"game");
   assert.equal(display.get("sports-live").children[0].textContent,"No live games");
   assert.equal(display.get("market-quotes").children[0].children.length,2);
@@ -131,6 +138,7 @@ const drain=()=>new Promise(resolve=>setImmediate(resolve));
   assert.match(settings.get("followed-teams").children[0].textContent,/Knicks/);
   settings.get("city").value="Jerusalem";settings.get("timezone").value="Asia/Jerusalem";
   settings.get("theme").value="morning-paper";settings.get("hour_format").value="24";
+  settings.get("league-NFL").checked=true;settings.get("league-NHL").checked=true;
   settings.get("stocks").value="VOO, IREN";settings.get("havdalah_rule").value="72";
   settings.get("news_speed").value="25";settings.get("market_speed").value="60";settings.get("stock_refresh_seconds").value="120";
   settings.get("new-flight-number").value="LY001";settings.get("add-flight").click();
@@ -139,7 +147,7 @@ const drain=()=>new Promise(resolve=>setImmediate(resolve));
   settings.get("new-flight-passenger").value="Mom";settings.get("flight-next").click();
   assert.equal(settings.get("flight-dialog").open,false);
   await settings.get("preferences").submit({preventDefault(){}});
-  assert.match(settings.get("status").textContent,/Saved/);assert.deepEqual(stored.teams,["NBA:NY"]);assert.deepEqual(stored.stocks,["VOO","IREN"]);assert.equal(stored.havdalah_rule,"72");assert.equal(stored.news_speed,25);assert.equal(stored.market_speed,60);assert.equal(stored.stock_refresh_seconds,120);assert.deepEqual(stored.flights,[{number:"LY001",date:"2026-12-23",passenger:"Mom"}]);
+  assert.match(settings.get("status").textContent,/Saved/);assert.deepEqual(stored.teams,["NBA:NY"]);assert.deepEqual(stored.sports_leagues,["NFL","NHL"]);assert.deepEqual(stored.stocks,["VOO","IREN"]);assert.equal(stored.havdalah_rule,"72");assert.equal(stored.news_speed,25);assert.equal(stored.market_speed,60);assert.equal(stored.stock_refresh_seconds,120);assert.deepEqual(stored.flights,[{number:"LY001",date:"2026-12-23",passenger:"Mom"}]);
   await display.intervals.find(i=>i.ms===15000).fn();
   assert.equal(display.get("city").textContent,"Jerusalem");assert.equal(display.get("period").textContent,"");
   assert.equal(display.document.documentElement.dataset.theme,"morning-paper");
