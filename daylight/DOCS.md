@@ -38,3 +38,7 @@ Sports cards roll horizontally continuously without reading pauses. A single gam
 ## New in 0.2.5
 
 Confirmed arrivals remain visible for four hours after the confirmation is cached. The flight timeline estimates time-based progress from departure (runway time when available) to revised or scheduled arrival, not actual geographic position. It stays at the origin before departure, stops short of completion if ETA has passed without confirmation, and reaches 100% on confirmed arrival. Flights without sufficient time/status data retain the plain route view.
+
+## New in 0.2.6
+
+On the Horizon always remains visible, even after the last flight expires. The empty state uses a parked-plane illustration and a clear no-active-flights message. No additional API requests.

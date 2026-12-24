@@ -1,3 +1,6 @@
+# 0.2.6
+- Keep On the Horizon visible at all times, with a parked-aircraft empty state when no flights are active.
+
 # 0.2.5
 - Retain confirmed arrivals for four hours before hiding them, including across midnight and restarts.
 - Estimated flight timeline with moving plane icon, airport endpoints and remaining flight time; do not reach 100% until confirmed arrival. No additional flight API calls.

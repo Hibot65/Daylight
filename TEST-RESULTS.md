@@ -57,3 +57,9 @@ Prior v0.0.2: nine HTTP/storage tests passed; ingress preview source and read-on
 - 40 Python tests pass, including persistent four-hour arrival retention, expiry, cross-midnight cases, runway time parsing and public display status.
 - Node frontend simulation passes: time-based plane position advances with the clock, respects revised ETA and runway departure, stays below 100% until provider-confirmed arrival, and starts at origin before departure.
 - Live provider responses and actual browser/iPad visual rendering remain unverified.
+
+## 0.2.6
+
+- 40 Python tests pass.
+- Node frontend simulation passes: empty flight tile remains visible with Shabbat disabled, displays the parked-plane empty state, returns to legacy/active flight details when available, and retains existing arrival/progress behavior.
+- Actual iPad rendering remains unverified because the browser binary is unavailable.

@@ -255,7 +255,7 @@ function renderExtras(){
   }
   const f=preferences.flight,fp=get("flight-panel"),ft=get("flight-content");
   const active=preferences.flights||[];
-  fp.hidden=!f&&!active.length;ft.replaceChildren();
+  fp.hidden=false;ft.replaceChildren();
   for(const flight of active){
     const row=element("div",undefined,"flight-card");
     const e=flight.entry||{},d=e.data||{};
@@ -287,6 +287,15 @@ function renderExtras(){
       else label="No recent aircraft sighting · schedule only";
     }else if(t)label="Live sighting unavailable · schedule only";
     ft.append(element("small",label,"muted"));
+  }
+  if(!f&&!active.length){
+    const empty=element("div",undefined,"flight-idle");
+    const copy=element("div",undefined,"flight-idle-copy");
+    copy.append(element("strong","All quiet on the runway.","ambient-title"),element("span","No active tracked flights. The next adventure awaits.","muted"));
+    const runway=element("div",undefined,"flight-idle-runway");
+    runway.setAttribute("aria-hidden","true");
+    runway.append(element("span","✈︎","flight-idle-plane"));
+    empty.append(copy,runway);ft.append(empty);
   }
   const stocks=preferences.stocks||[],mp=get("market-panel"),mt=get("market-quotes");
   mp.hidden=!stocks.length;

@@ -42,7 +42,6 @@ body.display{position:fixed;inset:0;overflow:hidden}
 .weather-panel .forecast-label{display:none}
 .weather-panel .forecast-day strong{font-size:.8rem}
 .ambient-strip{display:flex;gap:.65rem;flex-wrap:wrap}
-.ambient-strip:has(> :only-child[hidden]),.ambient-strip:has(> #shabbat-panel[hidden]):has(> #flight-panel[hidden]){display:none}
 .ambient-tile{flex:1 1 250px;min-width:0;border:1px solid var(--line);border-radius:.5rem;padding:.55rem .75rem;background:var(--panel)}
 .ambient-title{font:400 1.18rem Georgia,serif;display:block;margin:.18rem 0}
 .ambient-times{font-size:.86rem;line-height:1.4}
@@ -132,3 +131,12 @@ body.display{position:fixed;inset:0;overflow:hidden}
 .flight-progress-track::before{content:"";position:absolute;top:50%;left:0;right:0;border-top:2px dashed var(--line);transform:translateY(-50%)}
 .flight-progress-fill{position:absolute;top:50%;left:0;border-top:2px solid var(--accent);transform:translateY(-50%)}
 .flight-progress-plane{position:absolute;top:50%;transform:translate(-50%,-50%) rotate(35deg);color:var(--accent);background:var(--panel);font-size:1.3rem;line-height:1.2;display:grid;place-items:center;width:1.5rem;height:1.5rem;border-radius:50%;font-family:Arial,sans-serif}
+
+/* Parked aircraft illustration; no flight progress is implied in the empty state. */
+.flight-idle{display:flex;align-items:center;justify-content:space-between;gap:.7rem;width:100%;min-height:3.25rem}
+.flight-idle-copy{min-width:0}
+.flight-idle-copy .muted{display:block;font-size:.75rem;line-height:1.3}
+.flight-idle-runway{position:relative;flex:0 1 6.25rem;height:2rem;min-width:2.8rem;border-block:1px solid var(--line);border-radius:.25rem;overflow:hidden}
+.flight-idle-runway::before{content:"";position:absolute;inset:50% .25rem auto;border-top:1px dashed var(--muted);opacity:.6}
+.flight-idle-plane{position:absolute;left:25%;top:50%;transform:translate(-50%,-50%) rotate(35deg);display:grid;place-items:center;width:1.65rem;height:1.65rem;border-radius:50%;background:var(--panel);color:var(--accent);font:1.25rem Arial,sans-serif}
+@media(max-width:400px){.flight-idle{gap:.45rem}.flight-idle-runway{flex-basis:3.5rem}}
