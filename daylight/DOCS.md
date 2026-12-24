@@ -56,3 +56,7 @@ Update through the Home Assistant app store. Check the version on the app inform
 ## New in 0.2.9
 
 On the Horizon now appears above sports. News has a visible heading, while sports matchups use compact cards, recognizable team logos, and two rows in busy lanes where height allows. Team logos come from ESPN's CDN via a bounded on-device cache; team initials appear if an image is unavailable. The existing sports filtering, continuous motion, countdowns and settings remain. The website's favicon and Safari Add to Home Screen icon use Daylight's original sunrise design; existing Home Screen shortcuts may need to be re-added once for the new icon to appear.
+
+## New in 0.3.0
+
+Settings are organized into Display, News & sports, Markets, Flights and Data categories with a persistent Save button for general preferences. Add/remove stocks and flights independently; these changes are saved immediately without submitting other draft settings. A new stock with no cached quote fetches the latest available quote even during closed market hours. Existing quotes still pause outside US regular hours; a failed initial closed-market lookup retries at most every six hours. Flight details fill in automatically when the provider has the date-specific information; far-future or unkeyed upcoming flights can show a route-only preview that does not confirm the date. Flight lookups retain the existing quota and visibility rules.

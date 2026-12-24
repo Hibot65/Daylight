@@ -243,3 +243,22 @@ body.display{position:fixed;inset:0;overflow:hidden}
 }
 :root[data-compact=yes] .sports-column,:root[data-layout=portrait] .sports-column{border:0;padding:0;border-top:1px solid var(--line);padding-top:.4rem}
 :root[data-compact=yes] .display .sports-column .sports-panel,:root[data-layout=portrait] .display .sports-column .sports-panel{padding:0;border:0}
+
+/* Settings: compact category navigation, focused groups and single-tap watchlist editing. */
+.settings-panel{max-width:760px}
+.settings-panel header{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+.settings-panel h1{margin:.45rem 0 1rem;font-size:clamp(1.65rem,4vw,2.4rem)}
+.settings-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.35rem;margin:1rem 0 .5rem;position:sticky;top:0;z-index:4;padding:.4rem 0;background:var(--bg)}
+.settings-nav .settings-tab{background:var(--field);color:var(--muted);border:1px solid var(--line);font-size:.82rem;padding:.45rem .3rem;min-height:42px;line-height:1.2;white-space:normal}
+.settings-nav .settings-tab[aria-pressed=true]{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+.settings-panel .settings-savebar{position:sticky;bottom:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:.75rem;background:var(--bg);padding:.65rem 0;border-top:1px solid var(--line)}
+.settings-savebar #save{flex:none}
+.add-row{display:flex;gap:.4rem;align-items:stretch}
+.add-row input{flex:1;min-width:0}
+.add-row button{flex:none}
+.watchlist{display:grid;gap:.45rem}
+.watch-row{display:flex;align-items:center;gap:.45rem;padding:.6rem;border:1px solid var(--line);border-radius:8px;background:var(--panel);flex-wrap:wrap}
+.watch-copy{display:flex;flex-direction:column;gap:.2rem;min-width:0;flex:1 1 130px;overflow-wrap:anywhere}
+.watch-copy strong{font-size:.9rem}
+.watch-row button{flex:none;font-size:.8rem;padding:.4rem .6rem;min-height:36px}
+@media(max-width:380px){.settings-nav{grid-template-columns:repeat(3,minmax(0,1fr))}.settings-savebar{gap:.4rem}.settings-savebar #save{padding:.6rem}.add-row button{padding:.6rem}}

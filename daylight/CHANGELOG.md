@@ -1,3 +1,9 @@
+# 0.3.0
+- Organize settings into five quick-access categories with a persistent Save button and responsive watchlists.
+- Add/remove stocks and flights immediately, without touching unsaved unrelated preferences. Show fetched prices, quote timestamps, route and flight timing in settings.
+- Bootstrap new stock quotes even outside regular market hours; preserve market-hours polling for existing prices.
+- Automatically prefetch eligible flight schedules and offer route-only previews for future dates beyond date-confirmed coverage without increasing the paid flight-status request budget.
+
 # 0.2.9
 - Move On the Horizon to the top of the sports column, leaving more space for news and Shabbat times on the left.
 - Restore the News heading; shrink sports game cards, add team logos and compact two-row rolling lanes for busy schedules where screen space permits.

@@ -352,7 +352,7 @@ function renderExtras(){
       const ch=d.change;
       card.append(element("span",Number.isFinite(ch)?(ch>=0?"+":"")+ch.toFixed(2)+"%":"—",Number.isFinite(ch)?(ch>=0?"gain":"loss"):"muted"));
       card.append(element("small",new Intl.DateTimeFormat("en-US",{timeZone:preferences.timezone,month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}).format(new Date(d.timestamp*1000))+(entry.status==="stale"?" · Last known":""),"muted"));
-    }else card.append(element("span",entry.status==="unavailable"?"Unavailable":entry.status==="closed"?"Waiting for market to open":"Loading…","muted"));
+    }else card.append(element("span",entry.status==="unavailable"?"Unavailable":entry.status==="closed"?"Latest quote pending":"Loading…","muted"));
     return card;
   },"");
 }

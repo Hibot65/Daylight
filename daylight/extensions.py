@@ -58,7 +58,7 @@ def stock(symbol):
     closes=result.get("indicators",{}).get("quote",[{}])[0].get("close",[])
     earlier=[(t,c) for t,c in zip(result.get("timestamp",[]),closes) if number(t) and number(c) and c>0 and datetime.fromtimestamp(t,tz).date()<day]
     prev=max(earlier)[1] if earlier else None
-    return {"symbol":symbol,"price":price,"currency":meta.get("currency",""),"timestamp":ts,
+    return {"symbol":symbol,"name":str(meta.get("shortName") or meta.get("longName") or "")[:100],"price":price,"currency":meta.get("currency",""),"timestamp":ts,
             "change":(price-prev)/prev*100 if prev else None}
 
 def route_lookup(flight):
@@ -158,6 +158,11 @@ def live_flight(number, day, key):
                 {"dateLocalRole":"Departure","withLocation":"false","withFlightPlan":"false"},
                 extra_headers={"X-RapidAPI-Key":key,"X-RapidAPI-Host":"aerodatabox.p.rapidapi.com"})
     return parse_flight_status(raw,day)
+
+def flight_preview(flight_number):
+    route=route_lookup(flight_number)
+    return {"source":"ADSBdb","status":"RouteOnly",
+      "departure":{"airport":route["origin"]},"arrival":{"airport":route["destination"]}}
 
 def free_flight(flight_number):
     route=route_lookup(flight_number)

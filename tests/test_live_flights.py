@@ -44,6 +44,16 @@ class Tests(unittest.TestCase):
             c.put(status_key(F,True),{"status":"Arrived"})
             self.assertEqual(len(c.snapshot(p,late+3*3600)["flights"]),1)
             self.assertEqual(c.snapshot(p,late+4*3600)["flights"],[])
+    def test_future_route_preview(self):
+        f={**F,"date":"2027-01-05"}
+        with tempfile.TemporaryDirectory() as d,patch("feeds.time.time",return_value=NOW):
+            cache=FeedCache(Store(d));p={**DEFAULTS,"flights":[f],"flight_api_key":"fixture"}
+            self.assertEqual([k for k,*_ in cache.jobs(p) if k.startswith("flight-")],["flight-preview:LY001"])
+            cache.put("flight-preview:LY001",{"source":"ADSBdb","status":"RouteOnly","departure":{"airport":"TLV"},"arrival":{"airport":"JFK"}})
+            self.assertEqual(cache.diagnostics(p)[0 if p.get("teams") else 1]["kind"],"flight")
+            self.assertFalse(any(k.startswith("flight-preview:") for k,*_ in cache.jobs(p)))
+            self.assertEqual(cache.snapshot(p,NOW)["flights"],[])
+
     def test_shared_and_validation(self):
         p={**DEFAULTS,"flights":[F,{**F,"passenger":"Dad"}],"flight_api_key":"test-key"}
         self.assertEqual(validate(p)["flights"],p["flights"])

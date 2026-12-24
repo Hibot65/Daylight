@@ -32,6 +32,7 @@ function context(mode){
     if(url==="api/refresh"||url==="api/flight-refresh"){assert.equal(options.headers["X-Daylight-CSRF"],"test-token");assert.equal(options.body,"{}");return{ok:true,json:async()=>({status:"queued"})};}
     if(url==="api/teams")return{ok:true,json:async()=>catalog};
     if(url.startsWith("api/locations"))return{ok:true,json:async()=>[defaults.location]};
+    if(url==="api/watchlist"){assert.equal(options.headers["X-Daylight-CSRF"],"test-token");const patch=JSON.parse(options.body);stored={...stored,...patch};return{ok:true,json:async()=>patch};}
     assert.equal(url,"api/settings");
     if(options.method==="POST"){assert.equal(options.headers["X-Daylight-CSRF"],"test-token");stored=JSON.parse(options.body);return{ok:true,json:async()=>stored};}
     return{ok:true,json:async()=>({preferences:stored,csrf:"test-token"})};
@@ -150,15 +151,20 @@ const drain=()=>new Promise(resolve=>setImmediate(resolve));
   settings.get("city").value="Jerusalem";settings.get("timezone").value="Asia/Jerusalem";
   settings.get("theme").value="morning-paper";settings.get("hour_format").value="24";
   settings.get("league-NFL").checked=true;settings.get("league-NHL").checked=true;
-  settings.get("stocks").value="VOO, IREN";settings.get("havdalah_rule").value="72";
+  settings.get("tab-markets").click();assert.equal(settings.get("section-markets").hidden,false);assert.equal(settings.get("section-flights").hidden,true);
+  settings.get("new-stock").value="VOO, IREN";await settings.get("add-stock").click();
+  assert.deepEqual(stored.stocks,["SPY","NVDA","VOO","IREN"]);
+  assert.equal(stored.city,"New York"); // unrelated unsaved changes are not committed
+  settings.get("havdalah_rule").value="72";
   settings.get("news_speed").value="25";settings.get("market_speed").value="60";settings.get("stock_refresh_seconds").value="120";
   settings.get("new-flight-number").value="LY001";settings.get("add-flight").click();
   assert.equal(settings.get("flight-dialog").open,true);
   settings.get("new-flight-date").value="2026-12-23";settings.get("flight-next").click();
-  settings.get("new-flight-passenger").value="Mom";settings.get("flight-next").click();
+  settings.get("new-flight-passenger").value="Mom";await settings.get("flight-next").click();
+  assert.deepEqual(stored.flights,[{number:"LY001",date:"2026-12-23",passenger:"Mom"}]);
   assert.equal(settings.get("flight-dialog").open,false);
   await settings.get("preferences").submit({preventDefault(){}});
-  assert.match(settings.get("status").textContent,/Saved/);assert.deepEqual(stored.teams,["NBA:NY"]);assert.deepEqual(stored.sports_leagues,["NFL","NHL"]);assert.deepEqual(stored.stocks,["VOO","IREN"]);assert.equal(stored.havdalah_rule,"72");assert.equal(stored.news_speed,25);assert.equal(stored.market_speed,60);assert.equal(stored.stock_refresh_seconds,120);assert.deepEqual(stored.flights,[{number:"LY001",date:"2026-12-23",passenger:"Mom"}]);
+  assert.match(settings.get("status").textContent,/Saved/);assert.deepEqual(stored.teams,["NBA:NY"]);assert.deepEqual(stored.sports_leagues,["NFL","NHL"]);assert.deepEqual(stored.stocks,["SPY","NVDA","VOO","IREN"]);assert.equal(stored.havdalah_rule,"72");assert.equal(stored.news_speed,25);assert.equal(stored.market_speed,60);assert.equal(stored.stock_refresh_seconds,120);assert.deepEqual(stored.flights,[{number:"LY001",date:"2026-12-23",passenger:"Mom"}]);
   await display.intervals.find(i=>i.ms===15000).fn();
   assert.equal(display.get("city").textContent,"Jerusalem");assert.equal(display.get("period").textContent,"");
   assert.equal(display.document.documentElement.dataset.theme,"morning-paper");

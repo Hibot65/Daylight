@@ -94,6 +94,19 @@ class DaylightTest(unittest.TestCase):
         from app import migrate
         self.assertEqual(migrate({k:v for k,v in DEFAULTS.items() if k!="sports_leagues"})["sports_leagues"],[])
 
+    def test_watchlist_immediate_partial_save(self):
+        auth={"Content-Type":"application/json","X-Daylight-CSRF":self.token()}
+        self.assertEqual(self.req(self.display,"/api/watchlist",{"stocks":["VOO"]},auth)[0],404)
+        self.assertEqual(self.req(self.admin,"/api/watchlist",{"stocks":["VOO"]},{"Content-Type":"application/json"})[0],403)
+        self.assertEqual(self.req(self.admin,"/api/watchlist",{"stocks":["VOO"]},auth)[0],200)
+        self.assertEqual(self.store.read()["stocks"],["VOO"])
+        self.assertEqual(self.store.read()["city"],DEFAULTS["city"])
+        self.assertEqual(self.req(self.admin,"/api/watchlist",{"city":"Jerusalem"},auth)[0],400)
+        flight={"number":"LY001","date":"2026-12-24","passenger":"Mom"}
+        self.assertEqual(self.req(self.admin,"/api/watchlist",{"flights":[flight]},auth)[0],200)
+        self.assertEqual(self.store.read()["flights"],[flight])
+        self.assertEqual(self.store.read()["stocks"],["VOO"])
+
     def test_display_is_read_only(self):
         for path in ("/settings", "/api/settings", "/settings.js", "/api/teams", "/api/locations?q=NY"):
             self.assertEqual(self.req(self.display, path)[0], 404)

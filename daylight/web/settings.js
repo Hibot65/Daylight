@@ -4,6 +4,7 @@ const fields=["city","timezone","theme","hour_format","units","layout","candle_m
 const get=id=>document.getElementById(id);
 const form=get("preferences"), status=get("status"), save=get("save");
 let csrf="", weatherLocation=null, selected=[], catalog=[], locationTimer, searchSequence=0;
+let watchBusy=false,statusRows=[],savedStocks=[],stockRenderSignature="",flightRenderSignature="";
 const leagueNames=["NBA","NFL","MLB","NHL"];
 const regionInputs=()=>Array.from(document.querySelectorAll('input[name="region"]'));
 const normalize=value=>value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();
@@ -11,6 +12,56 @@ const teamByKey=key=>catalog.find(t=>t.key===key);
 function node(tag,text,className){
   const e=document.createElement(tag); if(text!==undefined)e.textContent=text; if(className)e.className=className;return e;
 }
+const sectionGroups={display:["location","appearance","speeds"],content:["news","sports","shabbat"],markets:["markets"],flights:["flights"],data:["data"]};
+function showSection(group){
+  for(const [name,sections] of Object.entries(sectionGroups)){
+    get("tab-"+name).setAttribute("aria-pressed",name===group?"true":"false");
+    for(const section of sections)get("section-"+section).hidden=name!==group;
+  }
+}
+for(const group of Object.keys(sectionGroups))get("tab-"+group).addEventListener("click",()=>showSection(group));
+showSection("display");
+async function saveWatchlist(changes){
+  if(!csrf||watchBusy||save.disabled)throw Error("Please wait for the previous change to finish.");
+  watchBusy=true;save.disabled=true;
+  try{
+    const response=await fetch("api/watchlist",{method:"POST",headers:{"Content-Type":"application/json","X-Daylight-CSRF":csrf},body:JSON.stringify(changes)});
+    const data=await response.json();if(!response.ok)throw Error(data.error||"Could not save.");
+    return data;
+  }finally{watchBusy=false;save.disabled=false;}
+}
+function readSymbols(value){return [...new Set(value.toUpperCase().split(/[ ,;]+/).filter(Boolean))];}
+function money(d){return Number.isFinite(d?.price)?new Intl.NumberFormat("en-US",{maximumFractionDigits:2,minimumFractionDigits:2}).format(d.price)+" "+(d.currency||""):"";}
+function renderStocks(){
+  const signature=JSON.stringify([savedStocks,statusRows.filter(r=>r.kind==="stock")]);
+  if(signature===stockRenderSignature)return;stockRenderSignature=signature;
+  const list=get("saved-stocks");list.replaceChildren();
+  for(const symbol of savedStocks){
+    const entry=statusRows.find(r=>r.kind==="stock"&&r.symbol===symbol),d=entry?.data;
+    const row=node("div",undefined,"watch-row"),copy=node("div",undefined,"watch-copy");
+    copy.append(node("strong",symbol+(d?.name?" · "+d.name:"")),node("small",d?money(d)+(d.timestamp?" · "+new Date(d.timestamp*1000).toLocaleString():""):entry?.error?"Unavailable · "+entry.error:"Fetching latest quote…","muted"));
+    const remove=node("button","Remove","secondary");remove.type="button";remove.setAttribute("aria-label","Remove "+symbol);
+    remove.addEventListener("click",()=>updateStocks(savedStocks.filter(s=>s!==symbol)));
+    row.append(copy,remove);list.append(row);
+  }
+  if(!savedStocks.length)list.append(node("p","No stocks followed.","muted"));
+}
+async function updateStocks(symbols){
+  const message=get("stock-message");
+  if(watchBusy)return;
+  if(symbols.length>20){message.textContent="Maximum 20 symbols.";return;}
+  if(symbols.some(s=>!/^[A-Z0-9^][A-Z0-9.^=-]{0,14}$/.test(s))){message.textContent="Enter valid ticker symbols, e.g. AAPL or VOO.";return;}
+  message.textContent="Saving…";
+  try{
+    const data=await saveWatchlist({stocks:symbols});
+    savedStocks=data.stocks;get("stocks").value=savedStocks.join(", ");get("new-stock").value="";renderStocks();
+    message.textContent="Saved. Looking up latest available quotes.";readStatus();
+  }catch(e){message.textContent=e.message;}
+}
+function addStocks(){const symbols=readSymbols(get("new-stock").value);if(symbols.length)return updateStocks([...new Set([...savedStocks,...symbols])]);}
+get("add-stock").addEventListener("click",addStocks);
+get("new-stock").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();addStocks();}});
+
 function teamSearch(){
   const query=normalize(get("team-search").value);
   const results=get("team-results"); results.replaceChildren();
@@ -66,20 +117,42 @@ const flightFields=["number","origin","destination","departure","arrival","depar
 const flightInput=k=>get("flight-"+k.replaceAll("_","-"));
 let destinationLat=null,destinationLon=null,flights=[],editingFlight=-1,flightStep=0;
 function renderFlights(){
+  const signature=JSON.stringify([flights,statusRows.filter(r=>r.kind==="flight")]);
+  if(signature===flightRenderSignature)return;flightRenderSignature=signature;
   const list=get("saved-flights");list.replaceChildren();
   for(const [i,f] of flights.entries()){
-    const row=node("div",undefined,"provider-row");
-    row.append(node("strong",f.passenger+" · "+f.number),node("small",f.date));
+    const row=node("div",undefined,"watch-row"),copy=node("div",undefined,"watch-copy");
+    const entry=statusRows.find(r=>r.kind==="flight"&&r.number===f.number&&r.date===f.date),d=entry?.data;
+    copy.append(node("strong",f.passenger+" · "+f.number),node("small",f.date,"muted"));
+    if(d?.departure?.airport&&d?.arrival?.airport){
+      copy.append(node("strong",d.departure.airport+" → "+d.arrival.airport));
+      if(d.departure.scheduled||d.arrival.scheduled)copy.append(node("small","Dep. "+(d.departure.revised||d.departure.scheduled||"—")+" · Arr. "+(d.arrival.revised||d.arrival.scheduled||"—"),"muted"));
+      copy.append(node("small",d.status==="RouteOnly"?"Route preview · date not confirmed":d.status==="EnRoute"?"In flight":d.status||"Schedule available","muted"));
+    }else copy.append(node("small",entry?.error?"Lookup unavailable · "+entry.error:entry?.syncing?"Looking up flight…":d?.status==="NotFound"?"No date-confirmed flight found yet":d?.status==="Ambiguous"?"Multiple matches — check flight number and date":"Waiting for available flight details","muted"));
+    row.append(copy);
     const edit=node("button","Edit","secondary"),remove=node("button","Remove","secondary");
     edit.type=remove.type="button";
     edit.addEventListener("click",()=>{get("new-flight-number").value=f.number;openFlight(i);});
-    remove.addEventListener("click",()=>{flights.splice(i,1);renderFlights();status.textContent="Flight removed. Save settings to apply.";});
+    remove.addEventListener("click",()=>persistFlights(flights.filter((_,idx)=>idx!==i)));
     row.append(edit,remove);list.append(row);
   }
 }
+async function persistFlights(next){
+  const message=get("flight-add-message");
+  if(watchBusy)return false;
+  message.textContent="Saving flight…";
+  try{
+    const data=await saveWatchlist({flights:next,flight_api_key:get("flight_api_key").value.trim()});
+    flights=data.flights;renderFlights();message.textContent="Saved. Looking up available flight details.";readStatus();return true;
+  }catch(e){message.textContent=e.message;return false;}
+}
+get("save-flight-key").addEventListener("click",async()=>{
+  try{await saveWatchlist({flight_api_key:get("flight_api_key").value.trim()});get("flight-add-message").textContent="Flight connection saved.";readStatus();}
+  catch(e){get("flight-add-message").textContent=e.message;}
+});
 function openFlight(i=-1){
   const number=get("new-flight-number").value.toUpperCase().replace(/\s/g,"");
-  if(!/^[A-Z0-9]{2,3}[0-9]{1,5}[A-Z]?$/.test(number)){status.textContent="Enter a valid flight number.";return;}
+  if(!/^[A-Z0-9]{2,3}[0-9]{1,5}[A-Z]?$/.test(number)){get("flight-add-message").textContent="Enter a valid flight number.";return;}
   editingFlight=i;flightStep=0;
   get("new-flight-number").value=number;
   const f=flights[i];
@@ -95,7 +168,7 @@ function openFlight(i=-1){
 get("add-flight").addEventListener("click",()=>openFlight());
 get("new-flight-number").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();openFlight();}});
 get("flight-cancel").addEventListener("click",()=>get("flight-dialog").close());
-get("flight-next").addEventListener("click",()=>{
+get("flight-next").addEventListener("click",async()=>{
   if(flightStep===0){
     if(!get("new-flight-date").value){get("flight-dialog-message").textContent="Choose the departure date.";return;}
     flightStep=1;get("flight-date-step").hidden=true;get("flight-name-step").hidden=false;get("flight-next").textContent="Add flight";get("new-flight-passenger").focus();return;
@@ -105,15 +178,16 @@ get("flight-next").addEventListener("click",()=>{
   if(flights.some((f,i)=>i!==editingFlight&&f.number===number&&f.date===date&&f.passenger.toLowerCase()===passenger.toLowerCase())){get("flight-dialog-message").textContent="This flight is already listed.";return;}
   if(editingFlight<0&&flights.length>=12){get("flight-dialog-message").textContent="Maximum 12 flights.";return;}
   const row={number,date,passenger};
-  if(editingFlight>=0)flights[editingFlight]=row;else flights.push(row);
-  get("flight-dialog").close();get("new-flight-number").value="";renderFlights();status.textContent="Flight added. Save settings to apply.";
+  const next=[...flights];if(editingFlight>=0)next[editingFlight]=row;else next.push(row);
+  if(await persistFlights(next)){get("flight-dialog").close();get("new-flight-number").value="";}
+  else get("flight-dialog-message").textContent=get("flight-add-message").textContent;
 });
 function showFlight(f,timezone){
   for(const k of flightFields)flightInput(k).value=f?.[k]||((k==="departure_zone"||k==="arrival_zone")?timezone:"");
   get("flight-tracking").checked=Boolean(f?.tracking);
   destinationLat=f?.destination_lat??null;destinationLon=f?.destination_lon??null;
 }
-get("reset-stocks").addEventListener("click",()=>{get("stocks").value=popular.join(", ");});
+get("reset-stocks").addEventListener("click",()=>updateStocks([...popular]));
 get("clear-flight").addEventListener("click",()=>{showFlight(null,get("timezone").value);get("flight-message").textContent="Flight will be removed when saved.";});
 for(const k of ["number","destination","callsign"])flightInput(k).addEventListener("input",()=>{destinationLat=null;destinationLon=null;});
 get("flight-lookup").addEventListener("click",async()=>{
@@ -142,7 +216,7 @@ function show(p){
   for(const key of speeds)get(key).value=p[key];
   weatherLocation=p.location;selected=[...p.teams];
   for(const league of leagueNames)get("league-"+league).checked=(p.sports_leagues||[]).includes(league);
-  get("stocks").value=(p.stocks||popular).join(", ");
+  savedStocks=[...(p.stocks||popular)];get("stocks").value=savedStocks.join(", ");renderStocks();
   get("shabbat_enabled").checked=p.shabbat_enabled!==false;
   showFlight(p.flight,p.timezone);flights=[...(p.flights||[])];get("flight_api_key").value=p.flight_api_key||"";renderFlights();
   for(const input of regionInputs())input.checked=p.news_regions.includes(input.value);
@@ -156,9 +230,9 @@ async function load(){
     save.disabled=false;get("sync-all").disabled=false;get("sync-flights").disabled=false;status.textContent=data.version?"Ready · Daylight "+data.version:"Ready";readStatus();
   }catch(error){status.textContent=error.message;}
 }
-form.addEventListener("invalid",e=>{const section=e.target.closest("details");if(section)section.open=true;},true);
+form.addEventListener("invalid",e=>{const section=e.target.closest("[data-settings-group]");if(section){showSection(section.dataset.settingsGroup);section.open=true;}},true);
 form.addEventListener("submit",async e=>{
-  e.preventDefault();if(!csrf)return;
+  e.preventDefault();if(!csrf||watchBusy)return;
   save.disabled=true;status.textContent="Saving…";
   try{
     const values=Object.fromEntries(fields.map(key=>[key,get(key).value]));
@@ -173,7 +247,7 @@ form.addEventListener("submit",async e=>{
 async function readStatus(){
   try {
     const r=await fetch("api/status",{cache:"no-store"});if(!r.ok)return;
-    const rows=await r.json();const target=get("provider-status");target.replaceChildren();
+    const rows=await r.json();statusRows=rows;renderStocks();renderFlights();const target=get("provider-status");target.replaceChildren();
     for(const row of rows){
       const line=node("div",undefined,"provider-row");
       const statusLabel={fresh:"Up to date",stale:"Last known data",unavailable:"Unavailable",loading:"Waiting for data",configure:"Set up in settings",closed:"Market closed"}[row.status]||row.status;

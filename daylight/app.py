@@ -176,6 +176,15 @@ class Store:
             raw = db.execute("SELECT value FROM preferences WHERE id=1").fetchone()[0]
         return migrate(json.loads(raw))
 
+    def save_watchlist(self, changes):
+        if not isinstance(changes,dict) or not changes or not set(changes)<= {"stocks","flights","flight_api_key"}:
+            raise ValueError("Invalid watchlist update.")
+        with self.write() as db:
+            previous=migrate(json.loads(db.execute("SELECT value FROM preferences WHERE id=1").fetchone()[0]))
+            value=validate({**previous,**changes})
+            db.execute("UPDATE preferences SET value=? WHERE id=1",(json.dumps(value),))
+        return {k:value[k] for k in changes}
+
     def save(self, value):
         value = validate(value)
         raw = json.dumps(value)
@@ -318,7 +327,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorized():
             return
         path=urlsplit(self.path).path
-        if self.server.mode != "ingress" or path not in ("/api/settings","/api/refresh","/api/flight-refresh","/api/flight-route"):
+        if self.server.mode != "ingress" or path not in ("/api/settings","/api/watchlist","/api/refresh","/api/flight-refresh","/api/flight-route"):
             return self.send(404, "Not found")
         supplied = self.headers.get("X-Daylight-CSRF", "")
         if not hmac.compare_digest(supplied.encode(), self.server.csrf.encode()):
@@ -341,6 +350,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not (self.server.feeds.refresh_flights() if path=="/api/flight-refresh" else self.server.feeds.refresh()):
                     return self.json(429,{"error":"A sync was requested recently. Wait 15 seconds."})
                 return self.json(202,{"status":"queued"})
+            if path=="/api/watchlist": return self.json(200,self.server.store.save_watchlist(value))
             return self.json(200, self.server.store.save(value))
         except (ValueError, UnicodeError) as exc:
             return self.json(400, {"error": str(exc)})

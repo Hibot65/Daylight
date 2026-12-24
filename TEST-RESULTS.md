@@ -81,3 +81,9 @@ Prior v0.0.2: nine HTTP/storage tests passed; ingress preview source and read-on
 - 50 Python unit/integration tests and the dependency-free Node frontend simulation pass. New tests verify validated logo routes (including ingress preview), local persistence, bounded image validation and failure backoff, icon assets, two-row selection, logo fallback and existing continuous carousel behavior.
 - A new real Chromium regression tests six viewport sizes, logo loads with mocked PNGs, compact card dimensions, two-row layout on iPad-sized landscape viewports, flight placement and the News heading. The local Chromium launcher has no browser binary, so actual browser validation is performed by the GitHub Actions workflow.
 - The live ESPN CDN response on the user's network and Safari Home Screen cache behavior are not verified by the mocked local tests.
+
+## 0.3.0
+
+- 52 Python tests passed, including authenticated partial watchlist saves, closed-market quote bootstrap and future route previews.
+- Node frontend simulation passed: category navigation, instant stock and flight persistence, unrelated unsaved preferences, and existing display functionality.
+- Actual live provider responses and visual settings layout on iPad remain unverified; real browser/image verification is configured in GitHub Actions.

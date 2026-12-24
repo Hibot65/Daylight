@@ -35,5 +35,11 @@ class MarketTests(unittest.TestCase):
                 snap=c.snapshot(p)
                 self.assertEqual(snap["market_state"],"closed")
                 self.assertEqual(snap["stocks"][0]["data"]["price"],100)
-                self.assertEqual(snap["stocks"][0]["status"],"fresh")
-                self.assertEqual(c.stock_entry("MSFT",p,ts("2026-12-22T08:00"))["status"],"closed")
+                self.assertEqual(snap["stocks"][0]["status"],"closed")
+                self.assertEqual(c.stock_entry("MSFT",p,ts("2026-12-22T08:00"))["status"],"loading")
+                new={**p,"stocks":["AAPL","MSFT"]}
+                self.assertEqual([(k,i) for k,i,*_ in c.jobs(new) if k.startswith("stock:")],[("stock:MSFT",21600)])
+                c.put("stock:MSFT",{"price":200})
+                self.assertFalse(any(k.startswith("stock:") for k,*_ in c.jobs(new)))
+                quotes=[r for r in c.diagnostics(new) if r.get("kind")=="stock"]
+                self.assertEqual(quotes[-1]["data"]["price"],200)

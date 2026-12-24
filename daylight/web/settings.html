@@ -2,10 +2,17 @@
 <html lang="en" data-theme="after-hours">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark light"><title>Daylight settings</title><link rel="icon" type="image/png" sizes="32x32" href="favicon.png"><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png"><link rel="stylesheet" href="style.css"><script src="settings.js" defer></script></head>
 <body class="settings"><main class="settings-panel">
-  <header><span class="wordmark"><span class="sun"></span>Daylight</span><h1>Display settings</h1></header>
+  <header><span class="wordmark"><span class="sun"></span>Daylight</span><h1>Settings</h1></header>
   <a class="display-link" href="preview/" target="_blank" rel="noopener">Open Display <span aria-hidden="true">↗</span></a>
+  <nav class="settings-nav" aria-label="Settings categories">
+    <button type="button" id="tab-display" class="settings-tab">Display</button>
+    <button type="button" id="tab-content" class="settings-tab">News &amp; sports</button>
+    <button type="button" id="tab-markets" class="settings-tab">Markets</button>
+    <button type="button" id="tab-flights" class="settings-tab">Flights</button>
+    <button type="button" id="tab-data" class="settings-tab">Data</button>
+  </nav>
   <form id="preferences">
-    <details class="settings-section"><summary>Location &amp; time</summary><fieldset aria-label="Location &amp; time">
+    <details class="settings-section" data-settings-group="display" id="section-location" open><summary>Location &amp; time</summary><fieldset aria-label="Location &amp; time">
       <label for="location-search">Weather city</label><input id="location-search" type="search" autocomplete="off" placeholder="Search for a city…" maxlength="80">
       <div id="location-results" class="suggestions" role="group" aria-label="City suggestions"></div>
       <p id="location-selected" class="muted"></p><button type="button" id="clear-location" class="secondary">Clear weather location</button>
@@ -15,18 +22,18 @@
       <label for="hour_format">Clock format</label><select id="hour_format"><option value="12">12-hour</option><option value="24">24-hour</option></select>
       <label for="units">Temperature &amp; wind units</label><select id="units"><option value="F">Fahrenheit · mph</option><option value="C">Celsius · km/h</option></select>
     </fieldset></details>
-    <details class="settings-section"><summary>Appearance</summary><fieldset aria-label="Appearance">
+    <details class="settings-section" data-settings-group="display" id="section-appearance" open><summary>Appearance</summary><fieldset aria-label="Appearance">
       <label for="theme">Atmosphere</label><select id="theme"><option value="after-hours">After Hours · warm dark</option><option value="morning-paper">Morning Paper · crisp light</option></select>
       <label for="layout">Layout</label><select id="layout"><option value="adaptive">Adaptive</option><option value="landscape">Landscape / columns</option><option value="portrait">Portrait / stacked</option></select>
     </fieldset></details>
-    <details class="settings-section"><summary>News coverage</summary><fieldset aria-label="News coverage"><div id="news-regions" class="checks">
+    <details class="settings-section" data-settings-group="content" id="section-news" open><summary>News coverage</summary><fieldset aria-label="News coverage"><div id="news-regions" class="checks">
       <label><input type="checkbox" name="region" value="US"> United States</label>
       <label><input type="checkbox" name="region" value="Israel"> Israel</label>
       <label><input type="checkbox" name="region" value="World"> World</label>
       <label><input type="checkbox" name="region" value="Business"> Business</label>
       <label><input type="checkbox" name="region" value="Technology"> Technology</label>
     </div><small>Headlines and summaries are drawn from publisher feeds.</small></fieldset></details>
-    <details class="settings-section"><summary>Sports · teams &amp; leagues</summary><fieldset aria-label="Sports preferences">
+    <details class="settings-section" data-settings-group="content" id="section-sports" open><summary>Sports · teams &amp; leagues</summary><fieldset aria-label="Sports preferences">
       <label>Follow entire leagues</label><div class="checks" aria-label="Entire leagues">
         <label><input type="checkbox" id="league-NBA"> NBA</label><label><input type="checkbox" id="league-NFL"> NFL</label>
         <label><input type="checkbox" id="league-MLB"> MLB</label><label><input type="checkbox" id="league-NHL"> NHL</label>
@@ -36,25 +43,27 @@
       <div id="followed-teams" class="chips" aria-label="Selected teams"></div>
       <small>All followed teams are saved locally.</small>
     </fieldset></details>
-    <details class="settings-section"><summary>Markets</summary><fieldset aria-label="Markets">
-      <label for="stocks">Stock symbols (comma separated)</label><input id="stocks" placeholder="SPY, QQQ, AAPL, NVDA" maxlength="320" autocomplete="off">
+    <details class="settings-section" data-settings-group="markets" id="section-markets" open><summary>Markets</summary><fieldset aria-label="Markets">
+      <label for="new-stock">Add a ticker symbol</label>
+      <div class="add-row"><input id="new-stock" placeholder="e.g. AAPL, VOO" maxlength="80" autocomplete="off" spellcheck="false"><button type="button" id="add-stock">Add</button></div>
+      <p id="stock-message" class="muted" role="status">Quotes load automatically, including when markets are closed.</p>
+      <input type="hidden" id="stocks"><div id="saved-stocks" class="watchlist"></div>
       <label for="stock_refresh_seconds">Quote refresh interval during US market hours (seconds)</label><input id="stock_refresh_seconds" type="number" min="60" max="900" step="1" required>
       <button type="button" class="secondary" id="reset-stocks">Use popular stocks</button>
-      <small>Clear the list to hide markets. Quotes may be delayed; Yahoo's unofficial interface can become unavailable.</small>
+      <small>Remove every symbol to hide markets. Additions and removals save immediately. Closed-market quotes are the latest available, not live.</small>
     </fieldset></details>
-    <details class="settings-section"><summary>Shabbat zmanim</summary><fieldset aria-label="Shabbat zmanim">
+    <details class="settings-section" data-settings-group="content" id="section-shabbat" open><summary>Shabbat zmanim</summary><fieldset aria-label="Shabbat zmanim">
       <label><input type="checkbox" id="shabbat_enabled"> Show Shabbat times for the selected weather city</label>
       <label for="candle_minutes">Candle lighting before sunset</label><select id="candle_minutes"><option value="auto">Local default</option><option value="18">18 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option><option value="40">40 minutes</option></select>
       <label for="havdalah_rule">Shabbat ends</label><select id="havdalah_rule"><option value="nightfall">Nightfall (8.5°)</option><option value="42">42 minutes after sunset</option><option value="50">50 minutes after sunset</option><option value="72">72 minutes after sunset</option></select>
       <small>Times are from Hebcal and approximate. Follow your local minhag.</small>
     </fieldset></details>
-    <details class="settings-section"><summary>On the Horizon · flight</summary><fieldset aria-label="On the Horizon · flight">
-      <label for="new-flight-number">Flight number</label><input id="new-flight-number" placeholder="e.g. LY001" maxlength="9" autocomplete="off">
-      <button type="button" id="add-flight" class="secondary">Add flight</button>
-      <div id="saved-flights" class="suggestions"></div>
-      <button type="button" id="sync-flights" disabled>Sync flights now</button><p id="flight-sync-message" class="muted" role="status">Uses saved flights. Save changes first. Flight API limits still apply.</p>
+    <details class="settings-section" data-settings-group="flights" id="section-flights" open><summary>On the Horizon · flight</summary><fieldset aria-label="On the Horizon · flight">
+      <label for="new-flight-number">Flight number</label><div class="add-row"><input id="new-flight-number" placeholder="e.g. LY001" maxlength="9" autocomplete="off"><button type="button" id="add-flight">Add flight</button></div><p id="flight-add-message" class="muted" role="status">Flights save as soon as you add them. Available details populate automatically.</p>
+      <div id="saved-flights" class="watchlist"></div>
+      <button type="button" id="sync-flights" disabled>Sync flights now</button><p id="flight-sync-message" class="muted" role="status">Flight API limits still apply.</p>
       <label for="flight_api_key">AeroDataBox RapidAPI key (optional)</label><input id="flight_api_key" type="password" autocomplete="off" maxlength="200" placeholder="Paste your free-plan key">
-      <small>Use the free Basic plan at <a href="https://rapidapi.com/aedbx-aedbx/api/aerodatabox/pricing" target="_blank" rel="noopener">AeroDataBox on RapidAPI</a>. With a key, flight status refreshes every 30 minutes on travel day, subject to the 180-request rolling monthly cap. Without a key, route and aircraft sightings are limited and not date-confirmed. Passenger names remain on your Pi; number and date are sent only to flight providers.</small>
+      <button type="button" id="save-flight-key" class="secondary">Save flight API key</button><small>Use the free Basic plan at <a href="https://rapidapi.com/aedbx-aedbx/api/aerodatabox/pricing" target="_blank" rel="noopener">AeroDataBox on RapidAPI</a>. With a key, flight status refreshes every 30 minutes on travel day, subject to the 180-request rolling monthly cap. Without a key, route and aircraft sightings are limited and not date-confirmed. Passenger names remain on your Pi; number and date are sent only to flight providers.</small>
       <details class="settings-section"><summary>Legacy manual flight (optional)</summary><div class="flight-dialog-fields">
       <label for="flight-number">Flight number</label><input id="flight-number" placeholder="e.g. LY001" maxlength="9" autocomplete="off">
       <button type="button" id="flight-lookup" class="secondary">Look up route (free)</button><p id="flight-message" class="muted" role="status"></p>
@@ -69,18 +78,18 @@
       <small>Route lookup sends the flight number to ADSBdb. Live sightings send the callsign to adsb.lol, never your name or booking details. Schedule times are entered manually and remain local. No account or key. The tile is visible on the LAN display; it expires after a destination ground sighting or 12 hours after scheduled arrival. Sightings aren't confirmed airline status.</small>
       <button type="button" class="secondary" id="clear-flight">Remove manual flight</button></div></details>
     </fieldset></details>
-    <details class="settings-section"><summary>Carousel speeds</summary><fieldset aria-label="Carousel speeds">
+    <details class="settings-section" data-settings-group="display" id="section-speeds" open><summary>Carousel speeds</summary><fieldset aria-label="Carousel speeds">
       <label for="market_speed">Markets · horizontal speed (pixels/second)</label><input id="market_speed" type="number" min="10" max="100" step="1" required>
       <label for="news_speed">News · vertical speed (pixels/second)</label><input id="news_speed" type="number" min="8" max="60" step="1" required>
       <label for="sports_speed">Sports · horizontal speed (pixels/second)</label><input id="sports_speed" type="number" min="8" max="60" step="1" required>
       <input id="weather_seconds" type="hidden" value="12">
       <small>Higher scrolling speeds move faster.</small>
     </fieldset></details>
-    <button id="save" disabled type="submit">Save settings</button><p id="status" role="status" aria-live="polite">Loading settings…</p>
+    <div class="settings-savebar"><p id="status" role="status" aria-live="polite">Loading settings…</p><button id="save" disabled type="submit">Save settings</button></div>
   </form>
-  <details class="settings-section sync-panel"><summary>Data connection</summary><div class="sync-content">
+  <details class="settings-section sync-panel" id="section-data" data-settings-group="data" open><summary>Data connection</summary><div class="sync-content">
     <button id="sync-all" type="button" disabled>Sync everything now</button>
-    <p id="sync-message" role="status" aria-live="polite" class="muted">Sync uses your last saved settings.</p>
+    <p id="sync-message" role="status" aria-live="polite" class="muted">Refresh all enabled sources using your saved settings.</p>
     <div id="provider-status" class="provider-status" aria-live="polite"></div>
   </div></details>
   <dialog id="flight-dialog" aria-labelledby="flight-dialog-title">
