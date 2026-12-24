@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light"><title>Daylight</title>
+<link rel="icon" type="image/png" sizes="32x32" href="favicon.png"><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <link rel="stylesheet" href="style.css"><script src="display.js" defer></script>
 </head>
 <body class="display">
@@ -26,13 +27,14 @@
   </header>
   <div class="ambient-strip">
     <section id="shabbat-panel" class="ambient-tile" hidden><div id="shabbat-content"></div></section>
-    <section id="flight-panel" class="ambient-tile"><div class="source">On the Horizon</div><div id="flight-content"><p class="muted empty">Checking the horizon…</p></div></section>
   </div>
-    <section class="news-panel" aria-label="Headlines">
-      <div id="news-status" class="muted section-status compact-status"></div>
+    <section class="news-panel" aria-labelledby="news-heading">
+      <div class="news-heading"><h2 id="news-heading">News</h2><div id="news-status" class="muted section-status compact-status"></div></div>
       <div id="headlines" class="headlines vertical-carousel"></div>
     </section>
     </div>
+    <div class="sports-column">
+    <section id="flight-panel" class="ambient-tile"><div class="source">On the Horizon</div><div id="flight-content"><p class="muted empty">Checking the horizon…</p></div></section>
     <section class="sports-panel" aria-label="Sports">
       <div id="sports-status" class="muted section-status compact-status"></div>
       <div id="sports-panel" class="sports-lanes" data-live="no">
@@ -41,7 +43,8 @@
         <section class="sports-lane"><h3 class="subheading">Last 7 days</h3><div id="sports-recent" class="sports-carousel"></div></section>
       </div>
     </section>
+    </div>
   </div>
-  <footer class="display-footer"><span id="connection" role="status">Connecting to server</span><span>Weather: Open-Meteo · Scores: ESPN · Zmanim: Hebcal</span></footer>
+  <footer class="display-footer"><span id="connection" role="status">Connecting to server</span><span>Weather: Open-Meteo · Scores &amp; team logos: ESPN · Zmanim: Hebcal</span></footer>
 </main>
 </body></html>

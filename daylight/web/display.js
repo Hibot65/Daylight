@@ -181,18 +181,38 @@ function updateCountdowns(now=Date.now()/1000){
     if(Number.isFinite(start))item.textContent=upcomingLabel(start,now);
   }
 }
+// Only validated local catalog keys are ever used in logo URLs. The team
+// name and abbreviation are always available, including offline.
+function teamMark(team){
+  const mark=element("span",undefined,"team-mark");
+  mark.setAttribute("aria-hidden","true");
+  const key=String(team.key||"").match(/^(NBA|NFL|MLB|NHL):([A-Z0-9]{1,5})$/);
+  const initials=key?key[2]:String(team.name||"?").slice(0,3).toUpperCase();
+  const fallback=element("span",initials,"team-abbr");mark.append(fallback);
+  if(key){
+    const img=element("img",undefined,"team-logo");
+    img.alt="";img.decoding="async";img.hidden=true;
+    img.addEventListener("load",()=>{img.hidden=false;fallback.hidden=true;});
+    img.addEventListener("error",()=>{img.hidden=true;fallback.hidden=false;});
+    img.src="api/team-logo/"+key[1]+"/"+key[2]+".png";
+    mark.append(img);
+  }
+  return mark;
+}
 function gameCard(g,type){
   const box=element("article",undefined,"game");const meta=element("div",undefined,"game-meta");
   const detail=element("span",type==="live"?((preferences.sports.leagues.find(l=>l.league===g.league)?.status==="fresh"?"LIVE":"LAST KNOWN")+" · "+g.detail):type==="upcoming"?upcomingLabel(g.start):"Final · "+gameTime(g),type==="live"?"live-label":type==="upcoming"?"muted game-countdown":"muted");
   if(type==="upcoming")detail.dataset.start=String(g.start);
   meta.append(element("span",g.league,"source"),detail);box.append(meta);
-  if(type==="upcoming"){box.append(element("div",g.teams[0].name+" at "+g.teams[1].name,"matchup"));}
-  else{
-    for(const team of g.teams){
-      const line=element("div",undefined,"score-line");line.append(element("span",team.name),element("strong",team.score===null?"—":String(team.score)));box.append(line);
-    }
-    if(type==="recent")box.append(element("p",g.recap,"recap"));
+  for(const [index,team] of g.teams.entries()){
+    const line=element("div",undefined,"score-line");
+    const name=element("span",undefined,"team-name");
+    name.append(teamMark(team),element("span",team.name,"team-label"));line.append(name);
+    if(type!=="upcoming")line.append(element("strong",team.score===null?"—":String(team.score)));
+    else if(index===1)line.append(element("span","Home","home-label"));
+    box.append(line);
   }
+  if(type==="recent")box.append(element("p",g.recap,"recap"));
   return box;
 }
 function renderSports(){
@@ -206,7 +226,9 @@ function renderSports(){
     ["sports-upcoming","upcoming",s.upcoming,s.leagues.every(l=>l.schedule_status==="fresh")?"No upcoming games":"Waiting for schedule data"],
     ["sports-recent","recent",s.recent,s.leagues.every(l=>l.schedule_status==="fresh")?"No recent results":"Waiting for results"]]){
     const rows=games.map(game=>({game,status:s.leagues.find(l=>l.league===game.league)?.status}));
-    // Single games remain still; multiple cards scroll horizontally at full height.
+    // Rows flow down then across; CSS limits them on short/tall layouts.
+    // A single game is never duplicated or stretched into an empty billboard.
+    get(id).dataset.rows=rows.length>=4?"2":"1";
     if(rows.length===1){
       const sig=JSON.stringify([rows,preferences.timezone,preferences.hour_format]);
       if(carousels.get(id)?.signature!==sig){

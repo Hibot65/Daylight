@@ -198,3 +198,48 @@ body.display{position:fixed;inset:0;overflow:hidden}
 .sports-carousel .game-meta{margin-bottom:.35rem}
 
 .overview-column .weather-status:empty,#weather-status:empty{display:none}
+
+
+/* 0.2.9: a dedicated flight strip over compact, continuously rolling sports. */
+.sports-column{display:flex;flex-direction:column;gap:.55rem;min-width:0;min-height:0;border-left:1px solid var(--line);padding-left:clamp(.65rem,1.5vw,1.5rem)}
+.display .sports-column .sports-panel{padding:0;border:0;min-height:0;flex:1 0 auto}
+.sports-column #flight-panel{flex:none;padding:.45rem .65rem}
+.sports-column .flight-idle{min-height:2.2rem}
+.sports-column .flight-idle .ambient-title{margin:.1rem 0;font-size:1.12rem}
+.sports-column .flight-idle-runway{flex-basis:7.2rem}
+.overview-column .ambient-strip:has(#shabbat-panel[hidden]){display:none}
+.overview-column #shabbat-panel{flex:1 1 100%}
+.news-heading{display:flex;align-items:baseline;justify-content:space-between;gap:.4rem;margin:0 0 .2rem}
+.news-heading h2{font-size:.82rem;line-height:1.25;text-transform:uppercase;letter-spacing:.065em;font-weight:700;margin:0;color:var(--ink)}
+.sports-lanes{flex:0 0 auto;gap:.55rem}
+.sports-lane:has(.game){flex:0 0 auto;justify-content:flex-start}
+.sports-lane:has(.game) .sports-carousel{flex:0 0 auto;display:block}
+.sports-carousel .horizontal .carousel-group{display:grid;grid-auto-flow:column;grid-template-rows:auto;grid-auto-columns:max-content;align-items:stretch;gap:.25rem .32rem;padding-right:.32rem}
+.sports-carousel .horizontal .game,.live-lane .sports-carousel .horizontal .game{
+  width:clamp(8.6rem,calc((100cqw - .7rem)/3),12rem);max-width:100cqw;
+  margin:0;padding:.3rem .44rem;min-height:0;border:1px solid var(--line);border-radius:.35rem;
+}
+.sports-carousel>.game{width:clamp(9rem,calc((100cqw - .7rem)/2),15rem);max-width:100%;margin:0;flex:none}
+.sports-carousel .game,.live-lane .sports-carousel .game{padding:.35rem .46rem;justify-content:flex-start;gap:.12rem}
+.sports-carousel .game-meta{gap:.2rem;flex-wrap:nowrap;margin:0 0 .1rem;align-items:flex-start;font-size:.65rem;line-height:1.15}
+.sports-carousel .game-meta>span:last-child{text-align:right;min-width:0}
+.sports-carousel .game .source{font-size:.62rem;flex:none}
+.sports-carousel .score-line,.live-lane .sports-carousel .score-line{font-size:.83rem;line-height:1.16;gap:.28rem;min-height:1.4rem}
+.sports-carousel .score-line strong,.live-lane .score-line strong{font-size:1rem;line-height:1.05}
+.live-lane .score-line strong{color:var(--accent);font-size:1.2rem}
+.team-name{display:flex;align-items:center;min-width:0;gap:.28rem}
+.team-label{overflow-wrap:anywhere;font-weight:600}
+.team-mark{width:1.35rem;height:1.35rem;flex:0 0 1.35rem;position:relative;display:grid;place-items:center}
+.team-logo{width:100%;height:100%;object-fit:contain;display:block}
+.team-abbr{width:100%;height:100%;border:1px solid var(--line);border-radius:.3rem;background:var(--field);color:var(--accent);display:grid;place-items:center;font:700 .44rem/1 system-ui,sans-serif;letter-spacing:-.03em}
+.home-label{font-size:.59rem;color:var(--muted);flex:none}
+.sports-carousel .recap{font-size:.64rem;line-height:1.2;margin:.1rem 0 0}
+@media(min-height:620px){
+  .sports-carousel[data-rows="2"] .horizontal .carousel-group{grid-template-rows:repeat(2,auto)}
+  .sports-lanes[data-live=yes] .sports-lane:not(.live-lane) .sports-carousel[data-rows="2"] .horizontal .carousel-group{grid-template-rows:auto}
+}
+@media(min-height:900px){
+  .sports-lanes[data-live=yes] .sports-lane:not(.live-lane) .sports-carousel[data-rows="2"] .horizontal .carousel-group{grid-template-rows:repeat(2,auto)}
+}
+:root[data-compact=yes] .sports-column,:root[data-layout=portrait] .sports-column{border:0;padding:0;border-top:1px solid var(--line);padding-top:.4rem}
+:root[data-compact=yes] .display .sports-column .sports-panel,:root[data-layout=portrait] .display .sports-column .sports-panel{padding:0;border:0}

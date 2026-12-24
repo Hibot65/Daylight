@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from version import VERSION
 from catalog import TEAMS, BY_KEY
+from logos import TeamLogoCache
 from feeds import FeedCache, NEWS, LEAGUES, geocode, explain_error
 from extensions import POPULAR, SYMBOL, FLIGHT, AIRPORT, CALLSIGN, route_lookup, window
 
@@ -32,7 +33,11 @@ DEFAULTS = {**LEGACY_DEFAULTS, "location":DEFAULT_LOCATION, "units":"F",
             "candle_minutes":"auto", "havdalah_rule":"nightfall", "stock_refresh_seconds":60, "market_speed":45, "news_speed":18, "sports_speed":22, "weather_seconds":12, "flights":[], "flight_api_key":""}
 ASSETS = {"style.css": "text/css; charset=utf-8",
           "display.js": "text/javascript; charset=utf-8",
-          "settings.js": "text/javascript; charset=utf-8"}
+          "settings.js": "text/javascript; charset=utf-8",
+          "favicon.png": "image/png",
+          "apple-touch-icon.png": "image/png",
+          "favicon.ico": "image/x-icon"}
+ICONS = {"favicon.png", "apple-touch-icon.png", "favicon.ico"}
 MAX_BODY = 16384
 LOG = logging.getLogger("daylight")
 
@@ -133,6 +138,7 @@ class Store:
         directory = Path(directory)
         directory.mkdir(parents=True, exist_ok=True)
         self.path = directory / "preferences.sqlite3"
+        self.logos = TeamLogoCache(directory)
         self.write_lock = threading.RLock()
         # Change journal mode once, before starting HTTP listeners or feed workers.
         with self.write_lock, closing(self.connect()) as db:
@@ -200,13 +206,13 @@ class Handler(BaseHTTPRequestHandler):
         # Do not log paths, headers or user preferences.
         pass
 
-    def send(self, status, body, content_type="text/plain; charset=utf-8"):
+    def send(self, status, body, content_type="text/plain; charset=utf-8", cache_control="no-store"):
         if isinstance(body, str):
             body = body.encode()
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache_control)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy",
@@ -231,6 +237,15 @@ class Handler(BaseHTTPRequestHandler):
     def file(self, name, mime):
         self.send(200, (WEB / name).read_bytes(), mime)
 
+    def team_logo(self, path):
+        match = re.fullmatch(r"/api/team-logo/(NBA|NFL|MLB|NHL)/([A-Z0-9]{1,5})\.png", path)
+        if not match or ":".join(match.groups()) not in BY_KEY:
+            return self.send(404, "Unknown team")
+        data = self.server.store.logos.get(":".join(match.groups()))
+        if data is None:
+            return self.send(404, "Logo unavailable")
+        return self.send(200, data, "image/png", "private, max-age=86400")
+
     def snapshot(self):
         p=self.server.store.read()
         # Public display needs presentation preferences, not selected IDs or coordinates.
@@ -246,6 +261,14 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         mode = self.server.mode
         try:
+            # Only fixed catalog routes, and preview stays behind authenticated ingress.
+            if mode == "display" and path.startswith("/api/team-logo/"):
+                return self.team_logo(path)
+            if mode == "ingress" and path.startswith("/preview/api/team-logo/"):
+                return self.team_logo(path.removeprefix("/preview"))
+            if mode == "ingress" and path.startswith("/preview/") and path.removeprefix("/preview/") in ICONS:
+                name=path.removeprefix("/preview/")
+                return self.file(name, ASSETS[name])
             if mode == "display":
                 if path == "/":
                     return self.file("display.html", "text/html; charset=utf-8")
@@ -254,7 +277,7 @@ class Handler(BaseHTTPRequestHandler):
                 if path == "/health":
                     self.server.store.read()
                     return self.json(200, {"status": "ok", "version": VERSION})
-                allowed = {"style.css", "display.js"}
+                allowed = {"style.css", "display.js"} | ICONS
             else:
                 # Authenticated display preview. Reuse the same HTML, assets and
                 # preference snapshot as the read-only wall display; all relative
@@ -283,7 +306,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.json(200,geocode(query))
                     except Exception as exc:
                         return self.json(503,{"error":"Location search: "+explain_error(exc)})
-                allowed = {"style.css", "settings.js"}
+                allowed = {"style.css", "settings.js"} | ICONS
             if path.startswith("/") and path[1:] in allowed:
                 return self.file(path[1:], ASSETS[path[1:]])
             return self.send(404, "Not found")

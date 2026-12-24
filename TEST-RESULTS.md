@@ -75,3 +75,9 @@ Prior v0.0.2: nine HTTP/storage tests passed; ingress preview source and read-on
 - 47 Python unit/integration tests pass; six new reliability tests cover an in-place upgrade from rollback-journal SQLite (preferences, flight quota, and cache retained), concurrent feed writes/settings saves/display reads/quota operations, a reader during an uncommitted WAL write, rollback and cached data retention, HTTP 429 retry isolation, and independent live/sports schedule workers.
 - Node frontend simulation passes. A real local Python service starts on both configured ports and the browser-independent HTTP health endpoint reports 0.2.8, matching the app manifest.
 - The Dockerfile no longer performs redundant package installation; its dependency/version check also passes in the local Python environment. Docker itself is not installed here. The repository CI workflow is intended to clean-build and start the image on native AMD64 and ARM64 runners. The user's Home Assistant Supervisor build, network access to image registries, and live provider connectivity are not verified here.
+
+## 0.2.9
+
+- 50 Python unit/integration tests and the dependency-free Node frontend simulation pass. New tests verify validated logo routes (including ingress preview), local persistence, bounded image validation and failure backoff, icon assets, two-row selection, logo fallback and existing continuous carousel behavior.
+- A new real Chromium regression tests six viewport sizes, logo loads with mocked PNGs, compact card dimensions, two-row layout on iPad-sized landscape viewports, flight placement and the News heading. The local Chromium launcher has no browser binary, so actual browser validation is performed by the GitHub Actions workflow.
+- The live ESPN CDN response on the user's network and Safari Home Screen cache behavior are not verified by the mocked local tests.

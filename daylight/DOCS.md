@@ -52,3 +52,7 @@ Stocks run across the top. Clock, weather, Shabbat, flights and headlines form t
 This reliability release preserves your settings and cached data. Its Docker build no longer needs a separate package-server request. The database uses WAL and serialized writes; live feeds have separate workers from slower schedule fetches. Rate-limited feeds wait before retrying, even if you request a manual sync. Data connection shows the date and time of the last cache update and distinguishes local database errors from provider responses.
 
 Update through the Home Assistant app store. Check the version on the app information page and the startup log (`Daylight 0.2.8 ready`). If the app still reports 0.2.6 or 0.2.7, inspect Settings → System → Logs → Supervisor immediately after attempting the update, and report the build/install error. Keep the old app installed and retain your backup; do not delete its data.
+
+## New in 0.2.9
+
+On the Horizon now appears above sports. News has a visible heading, while sports matchups use compact cards, recognizable team logos, and two rows in busy lanes where height allows. Team logos come from ESPN's CDN via a bounded on-device cache; team initials appear if an image is unavailable. The existing sports filtering, continuous motion, countdowns and settings remain. The website's favicon and Safari Add to Home Screen icon use Daylight's original sunrise design; existing Home Screen shortcuts may need to be re-added once for the new icon to appear.

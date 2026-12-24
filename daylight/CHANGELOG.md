@@ -1,3 +1,10 @@
+# 0.2.9
+- Move On the Horizon to the top of the sports column, leaving more space for news and Shabbat times on the left.
+- Restore the News heading; shrink sports game cards, add team logos and compact two-row rolling lanes for busy schedules where screen space permits.
+- Fetch team PNG logos through Daylight and cache them with a bounded disk footprint; show initials when unavailable.
+- Include a Daylight sunrise favicon, Apple touch icon, and Home Assistant app icon.
+- Keep the market refresh behavior, saved settings, and all 0.2.8 reliability fixes unchanged.
+
 # 0.2.8
 - Simplify the local Docker build: use the multi-architecture Python base directly, with no additional package downloads. Verify dependencies and the release manifest during image build.
 - Use the add-on manifest as the single application version source; include the version in the health endpoint and startup log.
